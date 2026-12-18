@@ -754,22 +754,21 @@ function vLobby(){
   var r=S.room,isHost=r.players.some(function(p){return p.id===S.me&&p.host});
   var link=location.origin+"/#"+r.code;
   function flash(btn,txt,orig){btn.textContent=txt;setTimeout(function(){btn.textContent=orig},1400)}
-  var copyId=h("button",{class:"boxbtn",type:"button",text:"Copy room ID",onclick:function(){try{navigator.clipboard.writeText(r.code).then(function(){flash(copyId,"Copied","Copy room ID")})}catch(e){flash(copyId,r.code,"Copy room ID")}}});
-  var inv=h("button",{class:"boxbtn",type:"button",text:"Invite",onclick:function(){try{navigator.clipboard.writeText(link).then(function(){flash(inv,"Link copied","Invite")},function(){flash(inv,link,"Invite")})}catch(e){flash(inv,link,"Invite")}}});
   var ready=r.players.filter(function(p){return p.connected}).length;
   var nbots=r.players.filter(function(p){return p.bot}).length;
-  var dock=h("div",{class:"dock"},h("button",{class:"boxbtn",type:"button",text:"Leave",onclick:leave}),copyId,inv,
-    isHost&&r.players.length<r.max?h("button",{class:"boxbtn",type:"button",text:"Add bot",onclick:function(){tx({type:0,t:"addbot"})}}):null,
+  var dock=h("div",{class:"dock"},h("button",{class:"boxbtn",type:"button",text:"Leave",onclick:leave}),
+    isHost?h("button",{class:"boxbtn",type:"button",text:S.showGames?"Done":"Mini-games",onclick:function(){S.showGames=!S.showGames;render()}}):null,
+    isHost&&nbots&&r.players.length<r.max?h("button",{class:"boxbtn",type:"button",text:"Add bot",onclick:function(){tx({type:0,t:"addbot"})}}):null,
     isHost&&nbots?h("button",{class:"boxbtn",type:"button",text:"Remove bot",onclick:function(){tx({t:"kickbot"})}}):null,
     isHost?h("button",{class:"boxbtn go",type:"button",text:"Start",disabled:ready<r.min,onclick:function(){ac();tx({t:"start"})}}):null);
+  var code=h("div",{class:"code4",text:r.code,title:"Tap to copy the invite link",style:"cursor:pointer",onclick:function(){try{navigator.clipboard.writeText(link)}catch(e){}}});
   return h("div",{style:"display:grid;gap:10px;margin-top:4px"},
-    h("span",{class:"mlbl",text:"Room code"}),h("div",{class:"code4",text:r.code}),
-    h("div",{class:"minfo",text:isHost?(ready<r.min?"Waiting for "+(r.min-ready)+" more. Send them the code, or add a bot.":"You're the boss. Start when ready."):"Waiting for the boss to start."}),
-    h("div",{class:"minfo",text:ready+" / "+r.max+" on the floor"}),vGames(r,isHost),dock);
+    h("span",{class:"mlbl",text:"Room code"}),code,
+    isHost&&S.showGames?vGames(r,isHost):null,dock);
 }
 function vGames(r,isHost){
   var off=r.off||[],on=(r.games||[]).length-off.length;
-  var box=h("div",{style:"display:grid;gap:6px"},h("span",{class:"mlbl",text:"Mini-games ("+on+" on)"+(isHost?"  tap to switch off":"")}));
+  var box=h("div",{style:"display:grid;gap:6px"},h("span",{class:"mlbl",text:"Tap a game to switch it off ("+on+" on)"}));
   var grid=h("div",{style:"display:flex;flex-wrap:wrap;gap:6px"});
   (r.games||[]).forEach(function(g){var isOff=off.indexOf(g.k)>=0;
     var b=h("button",{class:"boxbtn",type:"button",text:(isOff?"OFF  ":"")+g.title,style:"padding:6px 10px;font-size:15px;"+(isOff?"opacity:.4;text-decoration:line-through":""),disabled:!isHost,onclick:function(){
