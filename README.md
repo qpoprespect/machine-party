@@ -1,4 +1,4 @@
-# Machine Party
+# Death Party
 
 Multiplayer 3D factory mini-games where survival is optional (2 to 8 players). Node + WebSockets + three.js (bundled in public/vendor), no build step.
 

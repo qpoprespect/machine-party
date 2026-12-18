@@ -376,4 +376,4 @@ setInterval(() => {
   });
 }, 60000);
 
-server.listen(PORT, () => console.log("Machine Party listening on " + PORT));
+server.listen(PORT, () => console.log("Death Party listening on " + PORT));

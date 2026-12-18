@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>Machine Party</title>
+<title>Death Party</title>
 <meta name="description" content="Multiplayer factory mini-games where survival is optional. Dodge presses, dodge lasers, dodge the barrel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -332,7 +332,7 @@ function render(){
   var f={home:vHome,lobby:vLobby,final:vFinal,wait:vWait}[S.view]||vHome,home=(S.view==="home"||!f);
   var hero=h("div",{class:"hero"},
     h("div",{class:"hazard"}),
-    h("h1",{},h("span",{text:"Machine"}),h("em",{text:"Party"})),
+    h("h1",{},h("span",{text:"Death"}),h("em",{text:"Party"})),
     h("p",{class:"tag",text:"Attendance is mandatory. Survival is optional."}));
   if(S.view==="home"){
     var cs=h("div",{class:"chips"});["Presses","Lasers","Shredders","Snipers","Minefields","Chugging","Hot barrels"].forEach(function(t){cs.appendChild(h("span",{text:t}))});
