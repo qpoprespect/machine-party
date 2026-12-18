@@ -8,7 +8,7 @@ const { WebSocketServer } = require("ws");
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, "public");
 const MIN_PLAYERS = 2, MAX_PLAYERS = 5;
-const INTRO_MS = 5500, RESULTS_MS = 8000, TICK_MS = 66;
+const INTRO_MS = 12500, RESULTS_MS = 8000, TICK_MS = 66;
 
 const GAMES = {
   press:  { title: "Press Panic",    dur: 40, rule: "The presses are warming up. Stay off the red tiles.", hint: "Move: WASD or arrows" },
@@ -100,7 +100,7 @@ function startMini(room) {
   room.mini = mini;
   mini.msg = {
     t: "mini", g, title: def.title, rule: def.rule, hint: def.hint, seed: mini.seed, startAt, dur: def.dur,
-    idx: room.idx, total: room.order.length, spawns: sp, sniper: mini.sniper, now: now()
+    idx: room.idx, total: room.order.length, introLen: INTRO_MS / 1000, spawns: sp, sniper: mini.sniper, now: now()
   };
   room.players.forEach(p => send(p, Object.assign({}, mini.msg, { now: now() })));
   if (g === "barrel") {
