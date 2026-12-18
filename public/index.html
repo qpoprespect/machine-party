@@ -1664,8 +1664,15 @@ function introDraw(c,gm){
     c.restore();c.globalAlpha=1;crtGlass(c,.5);
   }else{
     /* --- countdown over the live scene --- */
-    if(gm.M&&gm.M.role){c.textAlign="center";c.font="40px 'Black Ops One',Impact,sans-serif";c.fillStyle=gm.M.role.indexOf("SNIPER")>0?"#e0302a":"#7dd36a";c.strokeStyle="#000";c.lineWidth=6;c.strokeText(gm.M.role,W/2,H-90);c.fillText(gm.M.role,W/2,H-90)}
-    var q=gm.t;if(q>-3){var cnt=Math.ceil(-q);c.textAlign="center";c.font="120px 'Black Ops One',Impact,sans-serif";c.fillStyle="#e0302a";c.strokeStyle="#000";c.lineWidth=8;var tx_=String(cnt);c.strokeText(tx_,W/2,H/2+40);c.fillText(tx_,W/2,H/2+40)}
+    if(gm.M&&gm.M.role){c.textAlign="center";c.font="40px 'Black Ops One',Impact,sans-serif";c.fillStyle=gm.M.role.indexOf("SNIPER")>0?"#e0302a":"#f2c230";c.strokeStyle="#000";c.lineWidth=6;c.strokeText(gm.M.role,W/2,H-90);c.fillText(gm.M.role,W/2,H-90)}
+    var q=gm.t;if(q>-3){ /* no 3-2-1: a short line of code types out, then a pause until the round starts */
+      var ts2=q+3,l1=typed(">> LOADING SUBJECTS ...",ts2,16),l2=ts2>1.3?typed(">> SIMULATION ARMED",ts2-1.3,16):"",blink=Math.floor(gm.anim*3)%2===0?"_":" ";
+      c.save();c.textAlign="left";if(c.letterSpacing!==undefined)c.letterSpacing="3px";
+      c.fillStyle="rgba(8,6,4,.6)";c.fillRect(W/2-190,H/2-52,380,84);c.fillStyle="#f2c230";c.fillRect(W/2-190,H/2-52,4,84);
+      c.font="700 28px 'Barlow Condensed',sans-serif";c.fillStyle="#d9d2bd";c.shadowBlur=0;
+      c.fillText(l1+(l2?"":blink),W/2-172,H/2-14);
+      if(l2){c.fillStyle="#f2c230";c.fillText(l2+blink,W/2-172,H/2+20)}
+      c.restore()}
   }
   c.restore()}
 function youMark(c,gm){
