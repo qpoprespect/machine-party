@@ -23,6 +23,7 @@ import "./games/sniper.js";
 import "./games/mines.js";
 import "./games/chug.js";
 import "./games/sort.js";
+import "./games/dark.js";
 
 /* ================= boot ================= */
 window.__mp=function(){return st.G};

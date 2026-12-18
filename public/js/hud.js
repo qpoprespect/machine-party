@@ -51,7 +51,7 @@ export function hud(c,gm){
     c.fillText(gm.idx+1>=gm.total?"FINAL RESULTS IN "+left:"NEXT GAME IN "+left,W/2,H-34);
   }
 }
-var PXF="'VT323','Share Tech Mono',monospace",PH="#a6ffa6",PHD="#4fae55",TAGLINE={press:"STAY OFF THE RED TILES.",belt:"KEEP MOVING. SHOVE IF YOU MUST.",laser:"JUMP THE BEAM.",barrel:"DO NOT BE HOLDING IT.",sniper:"STAY IN COVER. FIND THE DOOR.",mines:"SCAN AHEAD. WATCH YOUR STEP.",chug:"FINISH FIRST. REGRET IT LATER.",sort:"MATCH THE CHUTES."};
+var PXF="'VT323','Share Tech Mono',monospace",PH="#a6ffa6",PHD="#4fae55",TAGLINE={press:"STAY OFF THE RED TILES.",belt:"KEEP MOVING. SHOVE IF YOU MUST.",laser:"JUMP THE BEAM.",barrel:"DO NOT BE HOLDING IT.",sniper:"STAY IN COVER. FIND THE DOOR.",mines:"SCAN AHEAD. WATCH YOUR STEP.",chug:"FINISH FIRST. REGRET IT LATER.",sort:"MATCH THE CHUTES.",dark:"STAND IN THE LIGHT."};
 var _grime=null;
 function grime(){
   if(_grime)return _grime;var o=document.createElement("canvas");o.width=W;o.height=H;var c=o.getContext("2d"),r=rng(7),i;
@@ -74,6 +74,7 @@ function icon(c,g,x,y){
   else if(g==="barrel"){c.strokeRect(-14,-18,28,40);c.beginPath();c.moveTo(-14,-6);c.lineTo(14,-6);c.moveTo(-14,10);c.lineTo(14,10);c.moveTo(0,-18);c.quadraticCurveTo(6,-30,14,-28);c.stroke();c.beginPath();c.arc(16,-30,4,0,6.3);c.fill()}
   else if(g==="sniper"){c.beginPath();c.arc(0,0,24,0,6.3);c.moveTo(-34,0);c.lineTo(-8,0);c.moveTo(8,0);c.lineTo(34,0);c.moveTo(0,-34);c.lineTo(0,-8);c.moveTo(0,8);c.lineTo(0,34);c.stroke()}
   else if(g==="chug"){c.beginPath();c.moveTo(-6,-34);c.lineTo(6,-34);c.lineTo(6,-14);c.lineTo(14,-2);c.lineTo(14,30);c.lineTo(-14,30);c.lineTo(-14,-2);c.lineTo(-6,-14);c.closePath();c.stroke();c.beginPath();c.moveTo(-14,8);c.lineTo(14,8);c.stroke()}
+  else if(g==="dark"){c.beginPath();c.moveTo(0,-34);c.lineTo(0,-20);c.stroke();c.beginPath();c.arc(0,-10,10,0,6.3);c.stroke();c.beginPath();c.ellipse(0,26,26,7,0,0,6.3);c.stroke()}
   else{c.beginPath();c.moveTo(-26,12);c.lineTo(-14,-10);c.lineTo(-2,12);c.closePath();c.stroke();c.strokeRect(6,-8,18,18);c.beginPath();c.arc(-4,30,0,0,0);c.stroke()}
   c.restore()}
 function introDraw(c,gm){
