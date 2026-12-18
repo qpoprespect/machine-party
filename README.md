@@ -13,6 +13,7 @@ Points = how many players you outlasted. Most points after the last game wins.
 ## Run locally
     npm install
     npm start        # http://localhost:3000
+    npm test         # headless smoke test (boots the server, plays a chug+sort match, ~80s)
 
 ## Deploy on Render
 New > Web Service > pick the repo. Build `npm install`, start `npm start` (or use render.yaml). Render sets PORT.
