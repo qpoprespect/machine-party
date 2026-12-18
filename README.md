@@ -4,7 +4,7 @@ Multiplayer 3D back-alley death games where survival is optional (2 to 5 players
 
 No friends online? Pick "Play alone with bots" on the start screen, or use Add bot / Remove bot in the lobby (the host can add bots up to the 5-player cap).
 
-Nine games, shuffled each match: Press Panic, Shredder Belt, Spin Cycle, Hot Barrel, Sniper Alley, Dead Ground, Chug Off, Sort-O-Matic, Last Bulb.
+Ten games. A match is 5 random games, 3 rounds of each: Press Panic, Shredder Belt, Spin Cycle, Hot Barrel, Sniper Trench, Dead Ground, Chug Off, Sort-O-Matic, Last Bulb, Shower Time. Points per round: 50 for every player you outlast, last place gets nothing.
 Last Bulb: twelve bare bulbs over the alley. The doomed ones flicker, then the lights go out; anyone not standing in a pool under a surviving bulb is taken by something in the dark. Fewer bulbs survive each blackout. SPACE shoves.
 Chug Off: mash SPACE to chug a beer; the winner gets a bottle smashed over their head by everyone else (and dies).
 Dead Ground: a minefield with a sonar ping every 2s and a shredder tractor creeping east. One hit (mine, blast next to you, or tractor) takes your legs and you crawl; two kills you.

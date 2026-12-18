@@ -16,16 +16,25 @@ const GO_MS = 6200, BRIEF_MAX = 60000, NOT_YET = 1e15;
 const GAMES = {
   press:  { title: "Press Panic",    dur: 40, rule: "The presses are warming up. Stay off the red tiles.", hint: "Move: WASD or arrows" },
   belt:   { title: "Shredder Belt",  dur: 45, rule: "The belt only goes one way. Shove people. Stay out of the shredder.", hint: "Move: WASD or arrows   Shove: SPACE" },
-  laser:  { title: "Spin Cycle",     dur: 40, rule: "Something is spinning and it is not friendly. Jump it.", hint: "Move: WASD or arrows   Jump: SPACE" },
+  laser:  { title: "Spin Cycle",     dur: 40, rule: "Run around freely. Then lasers grow out of the middle one by one and start to spin. Jump them. They keep spinning faster and faster.", hint: "Move: WASD or arrows   Jump: SPACE" },
   barrel: { title: "Hot Barrel",     dur: 75, rule: "Whoever holds the barrel when it pops is done. Touch someone to pass it.", hint: "Move: WASD or arrows" },
-  sniper: { title: "Sniper Alley",   dur: 75, rule: "One of you is the sniper up in the tower. Everyone else must reach the door under it. Hide behind the junk.", hint: "Runners: WASD   Sniper: mouse to look, click to shoot, right-click or Z to scope" },
+  sniper: { title: "Sniper Trench",   dur: 95, rule: "A prison break. Everyone runs up a long trench full of cover towards the gate. One of you is the sniper in the tower above the woods. Hide behind the cover, then run.", hint: "Runners: WASD   Sniper: mouse to look, click to shoot, right-click or Z to scope" },
+  shower: { title: "Shower Time",   dur: 57, rule: "Five showers. Walk into one and stand there. The water comes on, then the giant picks a shower. Anyone inside it dies. Anyone not in a shower is dragged in by the giant.", hint: "Move: WASD or arrows   Stand inside a shower stall" },
   mines:  { title: "Dead Ground",    dur: 80, rule: "A long minefield with a shredder tractor behind you. Press SPACE to fire your sonar and spot the mines. Lose your legs once, you crawl. Twice, you're done. Mines hurt everyone nearby. Reach the exit truck at the far end to survive.", hint: "Move: WASD or arrows   Sonar: SPACE (or the button)" },
-  chug:   { title: "Chug Off",       dur: 30, rule: "Mash SPACE to chug your beer. First to finish wins. Then everyone smashes their bottle over the winner's head. Winning is a mistake.", hint: "Mash SPACE (or tap ACT)" },
+  chug:   { title: "Chug Off",       dur: 30, rule: "Mash SPACE to chug your beer. First to finish wins the round. Everyone who lost smashes their bottle over the winner's head, and the winner takes it.", hint: "Mash SPACE (or tap ACT)" },
   sort:   { title: "Sort-O-Matic",   dur: 28, rule: "Match the colours to the chutes. Lowest score gets recycled.", hint: "Chutes: A S D  (or J K L, or tap)" },
   dark:   { title: "Last Bulb",      dur: 42, rule: "The bulbs are dying. When the lights go out, be standing under one that's still on. Something lives in the dark.", hint: "Move: WASD or arrows   Shove: SPACE   Flickering = doomed" }
 };
 function mulberry(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-const SN0 = -2200; /* Sniper Alley start line; keep in step with the client */
+/* Shower Time: stall i is centred at 200+140i (half width 62), y 110..292; the cycle timeline is shared with the client */
+const SH_CYC = 4, shCx = i => 200 + 140 * i;
+function shT(c) {
+  let start = 0, lock = 10, strike = 13.8;
+  for (let i = 1; i <= c; i++) { start = strike + 2.6; lock = start + 6.5; strike = lock + 3.8; }
+  return { start, lock, strike, next: strike + 2.6 };
+}
+function shStall(p) { for (let i = 0; i < 5; i++) if (Math.abs(p.x - shCx(i)) < 62 && p.y > 110 && p.y < 292) return i; return -1; }
+const SN0 = -3000; /* Sniper Alley start line; keep in step with the client */
 const MLEN = 2900, MEXIT = 2620; /* keep in step with the client */
 function genMines(seed) {
   const r = mulberry(seed), out = []; let tries = 0;
@@ -52,6 +61,7 @@ const darkSafe = (cy, x, y) => cy.safe.some(b => (DARK_BULBS[b].x - x) ** 2 + (D
 const CHUG_GOAL = 45, NHAT = 15, NCOL = 12;
 const look = (v, max, d) => (Number.isInteger(v) && v >= 0 && v < max ? v : d);
 const tractorX = t => -200 + 30 * t + 0.3 * t * t;
+const NGAMES = +(process.env.MP_GAMES || 5), ROUNDS = +(process.env.MP_ROUNDS || 3); /* a match = 5 random mini-games, 3 rounds of each */
 const ORDER_OVERRIDE = (process.env.MP_ORDER || "").split(",").filter(k => GAMES[k]);
 const rooms = new Map();
 
@@ -89,6 +99,7 @@ function spawns(g, n) {
     const a = (i / n) * Math.PI * 2 - Math.PI / 2;
     if (g === "chug") out.push({ x: Math.round(480 + (i - (n - 1) / 2) * 70), y: 330 });
     else if (g === "mines") out.push({ x: 190 + (i % 2) * 54, y: Math.round(170 + (i / Math.max(1, n - 1)) * 320) });
+    else if (g === "shower") out.push({ x: Math.round(480 + (i - (n - 1) / 2) * 90), y: 430 });
     else if (g === "sniper") out.push({ x: SN0 + 24 + (i % 2) * 38, y: Math.round(236 + (i / Math.max(1, n - 1)) * 210) });
     else if (g === "belt") out.push({ x: 560 + (i % 4) * 90, y: 170 + Math.floor(i / 4) * 160 + (i % 4) * 28 });
     else if (g === "laser") out.push({ x: Math.round(480 + Math.cos(a) * 190), y: Math.round(322 + Math.sin(a) * 140) });
@@ -105,7 +116,9 @@ function startMatch(room) {
   if (room.players.length < MIN_PLAYERS) return;
   room.players.forEach((p, i) => { p.id = i; p.total = 0; });
   if (!room.players.some(p => p.id === room.hostId)) room.hostId = 0;
-  room.order = ORDER_OVERRIDE.length ? ORDER_OVERRIDE : shuffle(Object.keys(GAMES));
+  const picks = ORDER_OVERRIDE.length ? ORDER_OVERRIDE : shuffle(Object.keys(GAMES)).slice(0, NGAMES);
+  room.order = []; room.meta = [];
+  picks.forEach((g, gi) => { for (let ri = 0; ri < ROUNDS; ri++) { room.order.push(g); room.meta.push({ gi, ri, games: picks.length, rounds: ROUNDS }); } });
   room.idx = 0;
   startMini(room);
 }
@@ -115,19 +128,24 @@ function startMini(room) {
   const sp = spawns(g, n), startAt = NOT_YET;
   room.phase = "mini";
   room.players.forEach((p, i) => { p.ready = !!p.bot || !p.connected; p.alive = p.connected; p.out = false; p.deathAt = null; p.s = 0; p.x = sp[i].x; p.y = sp[i].y; p.air = 0; p.face = 1; p.lastShove = 0; p.stage = 0; p.inv = 0; p.chug = 0; p.lastTap = 0; if (p.bot) p.ai = botInit(def); });
-  const mini = { brief: true, briefAt: now(), g, seed: rnd(2147483647), startAt, dur: def.dur, over: false, endTimer: null, deaths: [], holder: null, fuseEnd: 0, fuseLen: 12000, graceUntil: 0, won: -1, sniper: -1, aim: { x: 480, y: 340 }, lastShot: 0 };
+  const meta = room.meta[room.idx], repeat = meta.ri > 0;
+  const mini = { brief: !repeat, briefAt: now(), g, seed: rnd(2147483647), startAt, dur: def.dur, over: false, endTimer: null, deaths: [], holder: null, fuseEnd: 0, fuseLen: 12000, graceUntil: 0, won: -1, sniper: -1, aim: { x: 480, y: 340 }, lastShot: 0 };
   if (g === "mines") mini.mines = genMines(mini.seed);
   if (g === "sniper") { const c = room.players.filter(p => p.alive); mini.sniper = c.length ? c[rnd(c.length)].id : 0; }
   room.mini = mini;
   mini.msg = {
     t: "mini", g, title: def.title, rule: def.rule, hint: def.hint, seed: mini.seed, startAt, dur: def.dur,
-    idx: room.idx, total: room.order.length, introLen: INTRO_MS / 1000, spawns: sp, sniper: mini.sniper, now: now(), brief: true, ready: readyIds(room)
+    idx: room.idx, total: room.order.length, gi: meta.gi, ri: meta.ri, games: meta.games, rounds: meta.rounds, introLen: INTRO_MS / 1000, spawns: sp, sniper: mini.sniper, now: now(), brief: !repeat, ready: readyIds(room)
   };
+  if (repeat) { /* same game again: no briefing, straight to the round card and countdown */
+    mini.startAt = now() + GO_MS; mini.msg.startAt = mini.startAt; mini.msg.introLen = GO_MS / 1000; mini.msg.ready = room.players.map(p => p.id);
+    mini.timer = setTimeout(() => endMini(room), GO_MS + def.dur * 1000 + 600);
+  }
   room.players.forEach(p => send(p, Object.assign({}, mini.msg, { now: now() })));
   if (g === "barrel") {
     const a = alive(room);
     mini.holder = a[rnd(a.length)].id;
-    mini.fuseEnd = startAt + mini.fuseLen;
+    mini.fuseEnd = mini.startAt + mini.fuseLen;
   }
   room.players.filter(p => !p.alive).forEach(p => killPlayer(room, p, "quit", true));
   pushRoom(room);
@@ -198,7 +216,7 @@ function botTick(room, dt) {
             const o = tg[rnd(tg.length)];
             mini.aim = { x: o.x, y: o.y }; mini.lastShot = t;
             broadcast(room, { t: "ev", k: "shot", x: Math.round(o.x), y: Math.round(o.y) });
-            if (Math.random() < 0.18) killPlayer(room, o, "shot");
+            if (Math.random() < 0.12) killPlayer(room, o, "shot");
           }
         }
       } else {
@@ -206,6 +224,10 @@ function botTick(room, dt) {
         if (!a.pause) botGo(p, 940, a.ty, 95, dt);
         if (p.x > 860) { p.out = true; broadcast(room, { t: "ev", k: "escaped", id: p.id }); checkEnd(room); }
       }
+    } else if (mini.g === "shower") {
+      const sh = mini.sh || { c: 0, stage: 0 };
+      if (a.shc !== sh.c) { a.shc = sh.c; a.sx = shCx(rnd(5)) + (Math.random() - 0.5) * 70; a.sy = 160 + Math.random() * 100; a.jit = Math.random() * 2; }
+      if (sh.stage === 0) botGo(p, a.sx, a.sy, 120, dt);
     } else if (mini.g === "mines") {
       let vx = 1, vy = (a.ty2 - p.y) / 200;
       const reach = a.sloppy ? 42 : 100;
@@ -273,8 +295,7 @@ function declareWin(room, p) {
   broadcast(room, { t: "ev", k: "chugwin", id: p.id });
   mini.smashTimer = setTimeout(() => {
     if (mini.over) return;
-    broadcast(room, { t: "ev", k: "smash", id: p.id });
-    killPlayer(room, p, "bottle");
+    broadcast(room, { t: "ev", k: "smash", id: p.id }); /* everyone else smashes their bottle on the winner's head, and the winner shrugs it off */
     if (!mini.endTimer) mini.endTimer = setTimeout(() => endMini(room), 2800);
   }, 2800);
 }
@@ -328,7 +349,8 @@ function endMini(room) {
   let before = 0;
   const gain = {};
   groups.forEach(gr => { gr.forEach(p => { gain[p.id] = before; }); before += gr.length; });
-  room.players.forEach(p => { if (p.alive) gain[p.id] = dead.length; if (gain[p.id] == null) gain[p.id] = 0; gain[p.id] *= PTS; p.total += gain[p.id]; });
+  if (mini.g === "chug") room.players.forEach(p => { gain[p.id] = room.players.filter(o => o.chug < p.chug).length; });
+  room.players.forEach(p => { if (mini.g !== "chug" && p.alive) gain[p.id] = dead.length; if (gain[p.id] == null) gain[p.id] = 0; gain[p.id] *= PTS; p.total += gain[p.id]; });
   const rows = room.players.map(p => ({ id: p.id, gain: gain[p.id], total: p.total, alive: p.alive }));
   mini.results = { t: "results", g: mini.g, title: GAMES[mini.g].title, rows, idx: room.idx, total: room.order.length, nextIn: RESULTS_MS };
   room.phase = "results";
@@ -383,6 +405,23 @@ function tickRoom(room) {
       room.players.forEach(p => { if (p.alive && !p.out && (p.x - m.x) ** 2 + (p.y - m.y) ** 2 < 78 * 78) hurt(room, p, "mine"); });
     });
     room.players.forEach(p => { if (p.alive && !p.out && p.x < fx) hurt(room, p, "mow"); });
+  }
+  if (mini.g === "shower" && t >= mini.startAt && !mini.over) {
+    const tt = (t - mini.startAt) / 1000, sh = mini.sh || (mini.sh = { c: 0, stage: 0 });
+    if (sh.c < SH_CYC) {
+      const T = shT(sh.c);
+      if (sh.stage === 0 && tt >= T.lock) {
+        sh.stage = 1;
+        const occ = []; room.players.forEach(p => { if (p.alive) { const s = shStall(p); if (s >= 0 && !occ.includes(s)) occ.push(s); } });
+        sh.stall = occ.length && Math.random() < 0.8 ? occ[rnd(occ.length)] : rnd(5);
+        broadcast(room, { t: "ev", k: "shlock", c: sh.c, stall: sh.stall });
+        room.players.forEach(p => { if (p.alive && shStall(p) < 0) killPlayer(room, p, "late"); });
+      } else if (sh.stage === 1 && tt >= T.strike) {
+        sh.stage = 2;
+        broadcast(room, { t: "ev", k: "shstrike", c: sh.c, stall: sh.stall });
+        room.players.forEach(p => { if (p.alive && shStall(p) === sh.stall) killPlayer(room, p, "shower"); });
+      } else if (sh.stage === 2 && tt >= T.next) { sh.c++; sh.stage = 0; }
+    }
   }
   if (room.players.some(p => p.bot)) botTick(room, TICK_MS / 1000);
   const snap = { t: "snap", p: room.players.map(p => [p.id, Math.round(p.x), Math.round(p.y), p.air, p.face, p.s, p.out ? 2 : p.alive ? 1 : 0, p.stage | 0]), now: t };
@@ -459,9 +498,9 @@ function onMessage(ws, raw) {
     if (b) { room.players = room.players.filter(x => x !== b); room.players.forEach((x, i) => { x.id = i; }); room.hostId = room.players.find(x => !x.bot).id; pushRoom(room); }
   } else if (m.t === "pos" && playing && p.alive) {
     const x = +m.x, y = +m.y;
-    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-3000, Math.min(3200, x)); p.y = Math.max(0, Math.min(540, y)); }
+    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-4000, Math.min(3200, x)); p.y = Math.max(0, Math.min(540, y)); }
     p.air = m.a ? 1 : 0; p.face = m.f < 0 ? -1 : 1;
-    if (mini.g === "sniper" && p.id === mini.sniper && isFinite(+m.ax) && isFinite(+m.ay)) mini.aim = { x: Math.max(-3000, Math.min(1100, +m.ax)), y: Math.max(0, Math.min(540, +m.ay)) };
+    if (mini.g === "sniper" && p.id === mini.sniper && isFinite(+m.ax) && isFinite(+m.ay)) mini.aim = { x: Math.max(-4000, Math.min(1100, +m.ax)), y: Math.max(0, Math.min(540, +m.ay)) };
     if (mini.g === "sort" && isFinite(+m.s)) p.s = Math.max(-99, Math.min(999, Math.round(+m.s)));
   } else if (m.t === "chug" && playing && mini.g === "chug" && p.alive && mini.won < 0 && now() >= mini.startAt && now() - p.lastTap >= 45) {
     p.lastTap = now(); p.chug++;
