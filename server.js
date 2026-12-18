@@ -23,6 +23,7 @@ const GAMES = {
   mines:  { title: "Dead Ground",    dur: 60, rule: "A long minefield with a shredder tractor behind you. Press SPACE to fire your sonar and spot the mines. Lose your legs once, you crawl. Twice, you're done. Mines hurt everyone nearby. Reach the exit truck at the far end to survive.", hint: "Move: WASD or arrows   Sonar: SPACE (or the button)" },
   chug:   { title: "Chug Off",       dur: 30, rule: "Mash SPACE to chug your beer. First to finish wins the round. Everyone who lost smashes their bottle over the winner's head, and the winner takes it.", hint: "Mash SPACE (or tap ACT)" },
   sort:   { title: "Sort-O-Matic",   dur: 28, rule: "Match the colours to the chutes. Lowest score gets recycled.", hint: "Chutes: A S D  (or J K L, or tap)" },
+  roulette: { title: "Russian Roulette", dur: 140, rule: "A table in a sewer. One of you holds the gun, and everyone else goes blind. One chamber is live, the rest are blanks. Shoot yourself and hit a blank and you go again. Shoot someone else and miss, and the gun goes to someone at random. Last one alive wins.", hint: "Gun holder: click a player or press 1-5.  Press SPACE to shoot yourself." },
   dark:   { title: "Last Bulb",      dur: 42, rule: "The bulbs are dying. When the lights go out, be standing under one that's still on. Something lives in the dark.", hint: "Move: WASD or arrows   Shove: SPACE   Flickering = doomed" }
 };
 function mulberry(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -128,6 +129,7 @@ function spawns(g, n) {
     else if (g === "mines") out.push({ x: 190 + (i % 2) * 54, y: Math.round(170 + (i / Math.max(1, n - 1)) * 320) });
     else if (g === "shower") out.push({ x: Math.round(480 + (i - (n - 1) / 2) * 90), y: 430 });
     else if (g === "sniper") out.push({ x: SN0 + 24 + (i % 2) * 38, y: Math.round(236 + (i / Math.max(1, n - 1)) * 210) });
+    else if (g === "roulette") out.push({ x: Math.round(480 + Math.cos(a) * 230), y: Math.round(322 + Math.sin(a) * 150) });
     else if (g === "belt") out.push({ x: 660 + (i % 2) * 50, y: 246 + i * 32 });
     else if (g === "laser") out.push({ x: Math.round(480 + Math.cos(a) * 190), y: Math.round(322 + Math.sin(a) * 140) });
     else if (g === "dark") out.push({ x: Math.round(200 + i * (560 / Math.max(1, n - 1))), y: 325 });
@@ -157,13 +159,14 @@ function startMini(room) {
   room.players.forEach((p, i) => { p.ready = !!p.bot || !p.connected; p.alive = p.connected; p.out = false; p.deathAt = null; p.s = 0; p.x = sp[i].x; p.y = sp[i].y; p.air = 0; p.face = 1; p.lastShove = 0; p.stage = 0; p.inv = 0; p.chug = 0; p.lastTap = 0; if (p.bot) p.ai = botInit(def); });
   const meta = room.meta[room.idx], repeat = meta.ri > 0;
   const mini = { brief: !repeat, briefAt: now(), g, seed: rnd(2147483647), startAt, dur: def.dur, over: false, endTimer: null, deaths: [], holder: null, fuseEnd: 0, fuseLen: 12000, graceUntil: 0, won: -1, sniper: -1, aim: { x: 480, y: 340 }, lastShot: 0 };
+  if (g === "roulette") { mini.rr = { holder: -1, chamber: rrLoad(), pos: 0, pending: null, nextAct: 0, deadline: 0, botAt: 0, started: false }; const c = room.players.filter(p => p.alive); mini.rr.holder = c.length ? c[rnd(c.length)].id : 0; }
   if (g === "mines") mini.mines = genMines(mini.seed);
   if (g === "sniper") mini.obs = genSnObs(mini.seed);
   if (g === "sniper") { const c = room.players.filter(p => p.alive); mini.sniper = c.length ? c[rnd(c.length)].id : 0; }
   room.mini = mini;
   mini.msg = {
     t: "mini", g, title: def.title, rule: def.rule, hint: def.hint, seed: mini.seed, startAt, dur: def.dur,
-    idx: room.idx, total: room.order.length, gi: meta.gi, ri: meta.ri, games: meta.games, rounds: meta.rounds, introLen: INTRO_MS / 1000, spawns: sp, sniper: mini.sniper, now: now(), brief: !repeat, ready: readyIds(room)
+    idx: room.idx, total: room.order.length, gi: meta.gi, ri: meta.ri, games: meta.games, rounds: meta.rounds, introLen: INTRO_MS / 1000, spawns: sp, sniper: mini.sniper, holder: mini.rr ? mini.rr.holder : -1, now: now(), brief: !repeat, ready: readyIds(room)
   };
   if (repeat) { /* same game again: no briefing, straight to the round card and countdown */
     mini.startAt = now() + GO_MS; mini.msg.startAt = mini.startAt; mini.msg.introLen = GO_MS / 1000; mini.msg.ready = room.players.map(p => p.id);
@@ -351,6 +354,46 @@ function pickHolder(room) {
   mini.graceUntil = now() + 1500;
 }
 
+/* ---------- Russian Roulette: six chambers, one live; the cylinder is reloaded after every death ---------- */
+function rrLoad() { const c = [false, false, false, false, false, false]; c[rnd(6)] = true; return c; }
+function rrSetHolder(room, id, t) {
+  const mini = room.mini, r = mini.rr;
+  r.holder = id; r.nextAct = t + 1800; r.deadline = t + 1800 + 9000; r.botAt = 0;
+  mini.msg.holder = id;
+  broadcast(room, { t: "ev", k: "rrgun", id });
+}
+function rrFire(room, h, targetId, t) {
+  const r = room.mini.rr, tg = room.players[targetId];
+  if (!tg || !tg.alive || r.pending) return;
+  r.pending = { by: h.id, target: targetId, at: t + 1000 };
+  broadcast(room, { t: "ev", k: "rraim", by: h.id, target: targetId });
+}
+function rrTick(room, t) {
+  const mini = room.mini, r = mini.rr;
+  if (!r.started) { r.started = true; rrSetHolder(room, r.holder, t); return; }
+  if (r.pending) {
+    if (t < r.pending.at) return;
+    const { by, target } = r.pending; r.pending = null;
+    const live = r.chamber[r.pos]; r.pos++;
+    broadcast(room, { t: "ev", k: "rrshot", by, target, live });
+    const tg = room.players[target], me = room.players[by];
+    if (live) { if (tg) killPlayer(room, tg, "bang"); r.chamber = rrLoad(); r.pos = 0; }
+    if (mini.over || mini.endTimer) return;
+    const a = alive(room);
+    let next = by;
+    if (!me || !me.alive) next = a[rnd(a.length)].id;
+    else if (!live && target !== by) { const o = a.filter(x => x.id !== by); next = o[rnd(o.length)].id; }
+    rrSetHolder(room, next, t);
+    return;
+  }
+  const h = room.players[r.holder];
+  if (!h || !h.alive) { const a = alive(room); if (a.length) rrSetHolder(room, a[rnd(a.length)].id, t); return; }
+  if (t < r.nextAct) return;
+  if (h.bot) {
+    if (!r.botAt) r.botAt = t + 900 + Math.random() * 1800;
+    if (t >= r.botAt) { const o = alive(room).filter(x => x.id !== h.id); rrFire(room, h, Math.random() < 0.3 || !o.length ? h.id : o[rnd(o.length)].id, t); }
+  } else if (t >= r.deadline) rrFire(room, h, h.id, t);
+}
 const PTS = 50; /* points per player you outlasted; last place scores nothing */
 function endMini(room) {
   const mini = room.mini;
@@ -451,6 +494,7 @@ function tickRoom(room) {
       } else if (sh.stage === 2 && tt >= T.next) { sh.c++; sh.stage = 0; }
     }
   }
+  if (mini.g === "roulette" && t >= mini.startAt && !mini.over) rrTick(room, t);
   if (room.players.some(p => p.bot)) botTick(room, TICK_MS / 1000);
   const snap = { t: "snap", p: room.players.map(p => [p.id, Math.round(p.x), Math.round(p.y), p.air, p.face, p.s, p.out ? 2 : p.alive ? 1 : 0, p.stage | 0]), now: t };
   if (mini.g === "barrel") snap.b = { h: mini.holder, fe: mini.fuseEnd };
@@ -541,6 +585,8 @@ function onMessage(ws, raw) {
     const ids = Array.isArray(m.ids) ? m.ids.slice(0, 8) : [];
     broadcast(room, { t: "ev", k: "shot", x: Math.round(+m.x) || 0, y: Math.round(+m.y) || 0 });
     ids.forEach(id => { const o = room.players[id | 0]; if (o && o.alive && !o.out && o.id !== mini.sniper && snVisible(mini.obs, o)) killPlayer(room, o, "shot"); });
+  } else if (m.t === "rr" && playing && mini.g === "roulette" && p.alive && mini.rr.holder === p.id && !mini.rr.pending && now() >= mini.startAt && now() >= mini.rr.nextAct) {
+    rrFire(room, p, (m.target | 0) >= 0 && (m.target | 0) < room.players.length ? m.target | 0 : p.id, now());
   } else if (m.t === "escape" && playing && p.alive && !p.out && now() >= mini.startAt && ((mini.g === "sniper" && p.id !== mini.sniper && p.x > 860) || (mini.g === "mines" && p.x >= MEXIT - 30))) {
     p.out = true;
     broadcast(room, { t: "ev", k: "escaped", id: p.id });
