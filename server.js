@@ -613,4 +613,4 @@ setInterval(() => {
   });
 }, 60000);
 
-server.listen(PORT, () => console.log("Death Party listening on " + PORT));
+server.listen(Number(PORT), "0.0.0.0", () => console.log("Death Party listening on " + PORT));
