@@ -113,80 +113,8 @@ function startMini(room) {
   pushRoom(room);
 }
 
-function botInit(def) {
-  return { dieAt: Math.random() < 0.65 ? 4 + Math.random() * (def.dur - 8) : Infinity, rate: 4.5 + Math.random() * 3.5, acc: 0, sRate: 0.45 + Math.random() * 0.4,
-    sloppy: Math.random() < 0.3, tx: 0, ty: 0, retarget: 0, pause: 0, nextShot: 0, ty2: 120 + Math.random() * 300 };
-}
-function botGo(p, tx, ty, sp, dt) {
-  const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
-  if (d < 2) return;
-  const st = Math.min(d, sp * dt);
-  p.x += dx / d * st; p.y += dy / d * st;
-  if (Math.abs(dx) > 1) p.face = dx < 0 ? -1 : 1;
-}
-const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
-function botTick(room, dt) {
-  const mini = room.mini, t = now();
-  if (t < mini.startAt || mini.over) return;
-  const el = (t - mini.startAt) / 1000;
-  for (const p of room.players) {
-    if (!p.bot || !p.alive || p.out) continue;
-    const a = p.ai;
-    if (mini.g === "press" || mini.g === "belt" || mini.g === "laser") {
-      if (t >= a.retarget) { a.retarget = t + 1200 + Math.random() * 1500; a.tx = 300 + Math.random() * 360; a.ty = 200 + Math.random() * 250; }
-      botGo(p, a.tx, a.ty, 110, dt);
-      if (el >= a.dieAt) killPlayer(room, p, { press: "squish", belt: "shred", laser: "laser" }[mini.g]);
-    } else if (mini.g === "barrel") {
-      const others = room.players.filter(o => o !== p && o.alive);
-      if (!others.length) continue;
-      const h = room.players[mini.holder];
-      let tx, ty;
-      if (h === p) {
-        const n = others.reduce((b, o) => ((o.x - p.x) ** 2 + (o.y - p.y) ** 2 < (b.x - p.x) ** 2 + (b.y - p.y) ** 2 ? o : b));
-        tx = n.x; ty = n.y;
-      } else if (h && h.alive) {
-        const dx = p.x - h.x, dy = p.y - h.y, d = Math.hypot(dx, dy) || 1;
-        tx = p.x + dx / d * 80 + (Math.random() - 0.5) * 60; ty = p.y + dy / d * 80 + (Math.random() - 0.5) * 60;
-        if (tx < 240 || tx > 720) ty += (p.y < 322 ? 1 : -1) * 60;
-      } else { tx = p.x; ty = p.y; }
-      botGo(p, clampN(tx, 230, 730), clampN(ty, 190, 460), h === p ? 120 : 125, dt);
-    } else if (mini.g === "sniper") {
-      if (p.id === mini.sniper) {
-        if (t >= a.nextShot) {
-          a.nextShot = t + 1800 + Math.random() * 1800;
-          const tg = room.players.filter(o => o.alive && !o.out && o.id !== p.id);
-          if (tg.length) {
-            const o = tg[rnd(tg.length)];
-            mini.aim = { x: o.x, y: o.y }; mini.lastShot = t;
-            broadcast(room, { t: "ev", k: "shot", x: Math.round(o.x), y: Math.round(o.y) });
-            if (Math.random() < 0.5) killPlayer(room, o, "shot");
-          }
-        }
-      } else {
-        if (t >= a.retarget) { a.retarget = t + 700 + Math.random() * 1400; a.pause = Math.random() < 0.35; a.ty = clampN(p.y + (Math.random() - 0.5) * 120, 240, 440); }
-        if (!a.pause) botGo(p, 940, a.ty, 95, dt);
-        if (p.x > 860) { p.out = true; broadcast(room, { t: "ev", k: "escaped", id: p.id }); checkEnd(room); }
-      }
-    } else if (mini.g === "mines") {
-      let vx = 1, vy = (a.ty2 - p.y) / 200;
-      if (!a.sloppy) for (const m of mini.mines) {
-        if (m.boom) continue;
-        const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
-        if (d < 52 && m.x > p.x - 20) { vx += dx / (d || 1) * 1.5; vy += (dy === 0 ? 1 : dy / d) * 2.4; }
-      }
-      if (p.x > 900) vx = -0.2;
-      const n = Math.hypot(vx, vy) || 1, sp = p.stage ? 38 : 78;
-      p.x = clampN(p.x + vx / n * sp * dt, 40, 940); p.y = clampN(p.y + vy / n * sp * dt, 110, 520);
-      p.face = vx < 0 ? -1 : 1;
-    } else if (mini.g === "chug") {
-      if (mini.won >= 0) continue;
-      a.acc += a.rate * dt;
-      while (a.acc >= 1 && mini.won < 0) { a.acc--; p.chug++; if (p.chug >= CHUG_GOAL) declareWin(room, p); }
-    } else if (mini.g === "sort") {
-      p.s = Math.floor(el * a.sRate);
-    }
-  }
-}
+/* ---------- bots (see bots.js) ---------- */
+const { botInit, botTick } = require("./bots")({ killPlayer, broadcast, checkEnd, declareWin, now, rnd, mulberry, CHUG_GOAL });
 function killPlayer(room, p, cause, silent) {
   const mini = room.mini;
   if (!p.alive && !silent) return;
