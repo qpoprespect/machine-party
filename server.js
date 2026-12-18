@@ -7,7 +7,7 @@ const { WebSocketServer } = require("ws");
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, "public");
-const MIN_PLAYERS = 2, MAX_PLAYERS = 8;
+const MIN_PLAYERS = 2, MAX_PLAYERS = 5;
 const INTRO_MS = 5500, RESULTS_MS = 8000, TICK_MS = 66;
 
 const GAMES = {
@@ -29,7 +29,8 @@ function genMines(seed) {
   }
   return out;
 }
-const CHUG_GOAL = 45;
+const CHUG_GOAL = 45, NHAT = 15, NCOL = 12;
+const look = (v, max, d) => (Number.isInteger(v) && v >= 0 && v < max ? v : d);
 const tractorX = t => -90 + 11 * t + 0.17 * t * t;
 const ORDER_OVERRIDE = (process.env.MP_ORDER || "").split(",").filter(k => GAMES[k]);
 const rooms = new Map();
@@ -270,7 +271,7 @@ function onMessage(ws, raw) {
   if (m.t === "ping") return send(tmp, { t: "pong", c: m.c, s: now() });
   if (m.t === "create") {
     const code = makeCode();
-    const p = { id: 0, name: cleanName(m.name), token: crypto.randomBytes(12).toString("hex"), connected: true, hat: 0, col: 0, total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 };
+    const p = { id: 0, name: cleanName(m.name), token: crypto.randomBytes(12).toString("hex"), connected: true, hat: look(m.hat, NHAT, 0), col: look(m.col, NCOL, 0), total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 };
     const room = { code, players: [p], hostId: 0, phase: "lobby", born: now(), mini: null };
     rooms.set(code, room); attach(room, p, ws); return;
   }
@@ -278,9 +279,9 @@ function onMessage(ws, raw) {
     const room = rooms.get(String(m.code || "").toUpperCase().trim());
     if (!room) return send(tmp, { t: "error", msg: "No room with that code. Check the letters." });
     if (room.phase !== "lobby") return send(tmp, { t: "error", msg: "That match is already running." });
-    if (room.players.length >= MAX_PLAYERS) return send(tmp, { t: "error", msg: "That room is full (8 players)." });
+    if (room.players.length >= MAX_PLAYERS) return send(tmp, { t: "error", msg: "That room is full (5 players)." });
     const id = room.players.length;
-    const p = { id, name: cleanName(m.name), token: crypto.randomBytes(12).toString("hex"), connected: true, hat: id % 9, col: id % 8, total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 };
+    const p = { id, name: cleanName(m.name), token: crypto.randomBytes(12).toString("hex"), connected: true, hat: look(m.hat, NHAT, id % 9), col: look(m.col, NCOL, id % 8), total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 };
     room.players.push(p); attach(room, p, ws); return;
   }
   if (m.t === "rejoin") {

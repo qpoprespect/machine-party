@@ -1,6 +1,6 @@
 # Death Party
 
-Multiplayer 3D factory mini-games where survival is optional (2 to 8 players). Node + WebSockets + three.js (bundled in public/vendor), no build step.
+Multiplayer 3D factory mini-games where survival is optional (2 to 5 players). Node + WebSockets + three.js (bundled in public/vendor), no build step.
 
 Eight games, shuffled each match: Press Panic, Shredder Belt, Spin Cycle, Hot Barrel, Sniper Alley, Dead Ground, Chug Off, Sort-O-Matic.
 Chug Off: mash SPACE to chug a beer; the winner gets a bottle smashed over their head by everyone else (and dies).
