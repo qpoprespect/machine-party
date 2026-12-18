@@ -1276,6 +1276,12 @@ function buildShowerEnv(scene){
   /* benches, drain grates, buckets: the edges of the room */
   var wood=L(0xffffff,T_wood());bx(5,.2,1.0,wood,-9,.55,6.5,scene);bx(.2,.55,.8,dark,-11,.27,6.5,scene);bx(.2,.55,.8,dark,-7,.27,6.5,scene);
   var bucket=cyl(.4,.3,.7,8,L(0x3a5a8a),9.5,.35,6.4,scene);
+  /* old stains: rust, grime and dried brown marks on the floor and by the drains */
+  var stT=tex("shstain",128,128,function(c,w,h,r){for(var q=0;q<7;q++){var gx=18+r()*92,gy=18+r()*92,rad=8+r()*22,col=r()<.5?"70,40,22":"40,30,20",g=c.createRadialGradient(gx,gy,1,gx,gy,rad);g.addColorStop(0,"rgba("+col+","+(.4+r()*.3)+")");g.addColorStop(.7,"rgba("+col+",.18)");g.addColorStop(1,"rgba("+col+",0)");c.fillStyle=g;c.beginPath();c.ellipse(gx,gy,rad,rad*(.5+r()*.5),r()*3,0,6.3);c.fill()}
+    for(q=0;q<10;q++){c.fillStyle="rgba(50,30,18,"+(.25+r()*.3)+")";c.beginPath();c.arc(r()*w,r()*h,1+r()*2.5,0,6.3);c.fill()}});
+  var sr=rng(77);
+  for(var si=0;si<16;si++){var sm=new THREE.Mesh(new THREE.PlaneGeometry(2+sr()*2.2,2+sr()*2.2),new THREE.MeshBasicMaterial({map:stT,transparent:true,depthWrite:false,opacity:.55+sr()*.4}));sm.rotation.x=-Math.PI/2;sm.rotation.z=sr()*6;sm.position.set(-11+sr()*22,.035,-2+sr()*9);scene.add(sm)}
+  for(i=0;i<4;i++){var dm=new THREE.Mesh(new THREE.PlaneGeometry(1.6,1.6),new THREE.MeshBasicMaterial({map:stT,transparent:true,depthWrite:false,opacity:.9}));dm.rotation.x=-Math.PI/2;dm.rotation.z=i*1.7;dm.position.set(wx(135+i*230),.045,wz(215));scene.add(dm)}
   /* flickering strip lights */
   var fl=[];[-6,0,6].forEach(function(x){var pl2=new THREE.PointLight(0xdff4e8,70,20,2);pl2.position.set(x,5.6,0);scene.add(pl2);fl.push(pl2)});
   var mt=motes(scene,90,26,5,12,0xdfeae4);
@@ -2041,7 +2047,7 @@ MODES.shower=function(gm){
     onShStrike:function(e){
       strikeAt=gm.anim;struck=e.stall;var cx=CX(e.stall);gm.shake=Math.max(gm.shake,16);gm.flash=Math.max(gm.flash,.35);
       spatial(SFX.slam,cx,330);
-      for(var k=0;k<5;k++)gm.gore(cx+(Math.random()-.5)*80,210+(Math.random()-.5)*60,.7);
+      for(var k=0;k<2;k++)gm.gore(cx+(Math.random()-.5)*60,210+(Math.random()-.5)*50,.4);
       var ws=Object.keys(gm.P);ws.forEach(function(id){var q=gm.P[id];if(q.alive&&inStall(q)===e.stall){/* the server sends the deaths */}});
     },
     camera:null,hud:function(c,t){
