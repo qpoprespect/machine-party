@@ -1339,7 +1339,17 @@ function makeGame(m){
     gm.ticker.push({txt:pick(CAPTION[e.cause]||CAPTION.quit).replace("{n}",p.name),life:4.5,max:4.5});
     if(gm.ticker.length>4)gm.ticker.shift();
   };
+  /* gore: a big pool under the body, thick splatter flung out around it, and a red spray that stains where it lands */
+  gm.gore=function(x,y,k){
+    k=k||1;var i,a,d,r=Math.random,reds=[0x3a0505,0x4a0808,0x5c0b0b,0x6e0e0c,0x2e0404];
+    for(i=0;i<5;i++)gm.decals.push({k:"blood",r:(1.0+r()*.9)*k,x:x+(r()-.5)*26*k,y:y+(r()-.5)*18*k,c:pick(reds),op:.88,sx:1+r()*.5,sy:.7+r()*.4,rot:r()*6,h:i*.0006});
+    for(i=0;i<22;i++){a=r()*6.283;d=(30+r()*190)*k;
+      gm.decals.push({k:"blood",r:(.1+r()*.42)*(1.3-d/330),x:x+Math.cos(a)*d,y:y+Math.sin(a)*d*.8,c:pick(reds),op:.85,sx:1+r()*1.6,sy:.5+r()*.5,rot:a,h:.0035+i*.0001});
+      if(i%3===0){var t=d*.5;gm.decals.push({k:"blood",r:.12+r()*.1,x:x+Math.cos(a)*t,y:y+Math.sin(a)*t*.8,c:pick(reds),op:.8,sx:2.2+r()*2,sy:.4,rot:a,h:.005+i*.0001})}}
+    for(i=0;i<34;i++){a=r()*6.283;var sp=70+r()*360;gm.parts.push({k:"spark",c:pick([0xaa1410,0x7a0a08,0xc01a14,0x5a0a08]),s:2.4+r()*2,x:x,y:y,z:24,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp*.6,vz:110+r()*300,life:.9+r()*.5,max:1.2,r:0,vr:0})}
+  };
   gm.killFx=function(p,cause,x,y){
+    gm.gore(x,y,cause==="boom"||cause==="mine"?1.5:1.1);
     gm.shake=cause==="boom"?16:9;gm.flash=cause==="boom"?.5:.15;
     var N=cause==="boom"?30:16,i;
     for(i=0;i<N;i++){var a=Math.random()*6.3,sp=60+Math.random()*(cause==="boom"?340:200);
@@ -1367,7 +1377,7 @@ function makeGame(m){
     var x=q===self?self.x:e.x,y=q===self?self.y:e.y,i;
     for(i=0;i<2;i++)gm.parts.push({k:"leg",x:x,y:y,z:30,vx:(i?1:-1)*(80+Math.random()*120),vy:(Math.random()-.5)*120,vz:300+Math.random()*200,life:2.6,max:2.6,r:0,vr:(Math.random()-.5)*16});
     for(i=0;i<22;i++){var a=Math.random()*6.3,sp=50+Math.random()*220;gm.parts.push({k:"spark",c:i%2?0xaa1410:0x5a0a08,s:2.6,x:x,y:y,z:20,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp*.6,vz:120+Math.random()*260,life:.9,max:.9,r:0,vr:0})}
-    gm.decals.push({k:"blood",r:1.1,x:x,y:y});
+    gm.gore(x,y,.8);
     gm.shake=Math.max(gm.shake,12);gm.flash=Math.max(gm.flash,.2);
     if(q===self){award("legless")}
     if(q===self&&e.src==="mow")mine.kx+=700;
@@ -1458,7 +1468,7 @@ function makeGame(m){
     gm.decals.forEach(function(d){
       if(d.mesh)return;var o;
       if(d.k==="pancake"){var wk=buildWorker(d.col,d.hat,0,d.bio);o=wk.root;o.scale.set(1.15,.05,1.15);o.rotation.y=Math.random()*6;o.position.set(wx(d.x),.02,wz(d.y))}
-      else{o=new THREE.Mesh(new THREE.CircleGeometry(d.r||(d.k==="scorch"?1.3:.9),10),new THREE.MeshBasicMaterial({color:d.k==="scorch"?0x0a0806:d.k==="blood"?0x4a0808:0x120e0a,transparent:true,opacity:d.k==="blood"?.8:.65,depthWrite:false}));o.rotation.x=-Math.PI/2;o.scale.set(1,1,.6);o.position.set(wx(d.x),.035,wz(d.y))}
+      else{o=new THREE.Mesh(new THREE.CircleGeometry(d.r||(d.k==="scorch"?1.3:.9),d.k==="blood"?9:10),new THREE.MeshBasicMaterial({color:d.c!=null?d.c:d.k==="scorch"?0x0a0806:d.k==="blood"?0x4a0808:0x120e0a,transparent:true,opacity:d.op!=null?d.op:d.k==="blood"?.8:.65,depthWrite:false}));o.rotation.x=-Math.PI/2;o.rotation.z=d.rot||0;o.scale.set(d.sx||1,d.sy||1,d.k==="blood"&&d.sy?1:.6);o.position.set(wx(d.x),.035+(d.h||0),wz(d.y))}
       gm.scene.add(o);d.mesh=o;
     });
     /* particles */
