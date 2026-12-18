@@ -1043,7 +1043,8 @@ function buildJan(col,hat,num,bio){
     for(var n=0;n<l.length;n++){skin.getVertexPosition(l[n],_vp);skin.localToWorld(_vp);acc.add(mg.worldToLocal(_vp))}return acc.multiplyScalar(1/l.length)}
   var corr={Right:new THREE.Vector3(),Left:new THREE.Vector3()},gripOff=new THREE.Vector3(0,.05,.1),headC=null;
   function ikTargets(){
-    var pz=w.pose;w._ik=null;if(!pz||pz.m<.001||(pz.kind!=="smoke"&&pz.kind!=="lap"))return;
+    var pz=w.pose;w._ik=null;if(!pz||pz.m<.001||(pz.kind!=="smoke"&&pz.kind!=="lap"&&pz.kind!=="gun"))return;
+    if(pz.kind==="gun"){if(w.gunW)w._ik={Right:ik("Right",mg.worldToLocal(w.gunW.clone()).sub(corr.Right),new V3(-1,-.9,-.2))};return}
     var kR=mp("RightLeg"),kL=mp("LeftLeg"),out={};
     /* right hand rests on top of the right knee; the left one too unless it is busy with the cigarette */
     out.Right=ik("Right",kR.clone().add(new V3(-.05,.09,-.06)).sub(corr.Right),new V3(-1,-.4,-.5));
@@ -1069,6 +1070,7 @@ function buildJan(col,hat,num,bio){
     B.Hips.updateMatrixWorld(true);
     var hq=relQ(B.Head,mg),hp=new THREE.Vector3().setFromMatrixPosition(B.Head.matrixWorld);bob.worldToLocal(hp);
     if(w.hg){w.hg.position.copy(hp);w.hg.quaternion.copy(hq)}
+    if(w.sg){w.sg.position.copy(hp);w.sg.quaternion.copy(hq)}
     if(w.hat){w.hat.position.copy(hp).add(new THREE.Vector3(0,.12,.01).applyQuaternion(hq));w.hat.quaternion.copy(hq)}
     measure();
     if(w.arms&&skin){w.arms.forEach(function(o){var wp=meshPt(o.sd==="Left"?"LW":"RW");if(!wp)return;
@@ -1098,6 +1100,13 @@ function buildJan(col,hat,num,bio){
       root.add(ag);w.arms.push({g:ag,sd:sd})});
   };
   w.sync=sync;
+  w.skinHex=SKINC[skinI];w.hairHex=HAIRC[hairI];
+  w.handW=function(side){var p=meshPt(side==="Left"?"LW":"RW");return p?mg.localToWorld(p.clone()):null};
+  w.headW=function(){var v=new THREE.Vector3();B.Head.getWorldPosition(v);return v};
+  /* a clean decapitation: the head bone shrinks away, a raw stump stays on the neck */
+  w.behead=function(){if(w.sg)return;B.Head.scale.setScalar(.0001);if(w.hat)w.hat.visible=false;
+    var g=new THREE.Group();cyl(.058,.066,.07,8,L(0x8a1410),0,.0,0,g);cyl(.022,.022,.074,6,L(0xe8e2cc),0,.01,0,g);
+    var cap=new THREE.Mesh(new THREE.SphereGeometry(.052,8,5,0,6.2832,0,1.5708),new THREE.MeshBasicMaterial({color:0x5a0a08}));cap.position.set(0,.035,0);g.add(cap);bob.add(g);w.sg=g;sync()};
   if(first)first.onBeforeRender=function(r){var f=r.info.render.frame;if(w._fr===f)return;w._fr=f;sync()};
   w.attachCig=function(c){root.add(c);w.cig=c};
   if(num){var np=new THREE.Mesh(new THREE.PlaneGeometry(.3,.2),new THREE.MeshBasicMaterial({map:numTex(num),transparent:true,alphaTest:.3,color:0xb8b098}));np.position.set(0,1.3,-.17);np.rotation.y=Math.PI;bob.add(np)}
@@ -1143,6 +1152,13 @@ function animWorker(gm,p,w,z,dt){
   var A,ph=p.walk,st=p.stage|0,k=Math.min(1,dt*12);
   p.amp+=((p.mv?1:0)-p.amp)*Math.min(1,dt*10);p.mv=false;A=p.amp;
   var step=Math.floor(ph/Math.PI);
+  if(p.sit||p.slump){
+    var drop=-(w.hipH-.5);w.legL.visible=w.legR.visible=true;w.stumps.visible=false;
+    w.legL.rotation.x=w.legR.rotation.x=-1.5;w.shinL.rotation.x=w.shinR.rotation.x=1.5;w.legL.rotation.z=.08;w.legR.rotation.z=-.08;
+    w.bob.position.y+=(drop-w.bob.position.y)*k;w.bob.position.z+=(.1-w.bob.position.z)*k;w.bob.rotation.y*=.8;w.bob.rotation.z*=.8;
+    if(p.slump){w.bob.rotation.x+=(-.42-w.bob.rotation.x)*Math.min(1,dt*4);w.armL.rotation.x=w.armR.rotation.x=.15;w.armL.rotation.z=.25;w.armR.rotation.z=-.25;w.head.position.y=1.5}
+    else{var br=Math.sin(gm.anim*1.7+p.id)*.015;w.bob.rotation.x+=(.04+br-w.bob.rotation.x)*k;w.armL.rotation.x=w.armR.rotation.x=-1.15;w.armL.rotation.z=.18;w.armR.rotation.z=-.18;w.head.position.y=1.62}
+    return}
   if(st>=1){
     w.legL.visible=w.legR.visible=false;w.stumps.visible=true;
     var cs=Math.sin(ph*.6);
@@ -1337,13 +1353,18 @@ function buildSewerEnv(scene){
   [-9,-3,7,13].forEach(function(x){cyl(.22,.22,3.2,8,steel,x,1.6,-9.1,scene)});
   var gr=bx(2.4,.04,1.6,L(0x1a1c18),-10,.05,-3,scene);for(var i=-5;i<=5;i++)bx(.08,.06,1.5,L(0x6a6e66),-10+i*.2,.08,-3,scene);
   /* the table: an oval of old planks with a scorched middle, bottles, cards, candle ends */
-  var wood=L(0xffffff,T_wood()),tb=cyl(1,1,.18,28,wood,0,1.05,0,scene);tb.scale.set(4.1,1,2.2);
-  var ring=cyl(1,1,.02,28,L(0x2a1a10),0,1.16,0,scene);ring.scale.set(1.7,1,.9);
+  var wood=L(0xffffff,T_wood()),tb=cyl(1,1,.18,28,wood,0,1.05,0,scene);tb.scale.set(4.3,1,2.35);
+  var ring=cyl(1,1,.02,28,L(0x2a1a10),0,1.16,0,scene);ring.scale.set(1.8,1,1);
   cyl(.5,.8,1.0,10,L(0x2a2a26),0,.52,0,scene);
   for(i=0;i<4;i++){var a=i*1.57+.5,cx=Math.cos(a)*1.7,cz=Math.sin(a)*.9;cyl(.12,.14,.5,8,L(0x2f5a34),cx,1.4,cz,scene);cyl(.04,.05,.18,6,L(0x2f5a34),cx,1.74,cz,scene)}
   for(i=0;i<9;i++)bx(.34,.01,.48,B(i%2?0xd8d2bc:0xb8b09a),-1.2+i*.3+(Math.random()-.5)*.1,1.15,.5+Math.sin(i)*.15,scene).rotation.y=Math.random();
   var flames=[];[[-2.6,-.4],[2.4,.7],[.3,-1.5]].forEach(function(p){cyl(.09,.1,.28,6,L(0xd8d2bc),p[0],1.3,p[1],scene);var f=new THREE.Mesh(new THREE.SphereGeometry(.07,6,5),B(0xffc860));f.scale.y=1.7;f.position.set(p[0],1.58,p[1]);scene.add(f);flames.push(f)});
-  /* chairs knocked about, crates, barrels */
+  /* five chairs, one per seat, empty or not */
+  var cw=L(0x4a3320),cw2=L(0x3a2818);
+  for(var ci=0;ci<5;ci++){var ca=ci/5*6.2832-1.5708,csx=Math.cos(ca)*5.1,csz=Math.sin(ca)*3.0,cg=new THREE.Group();
+    bx(1.0,.12,1.0,cw,0,.46,0,cg);bx(1.0,1.2,.12,cw2,0,1.05,.5,cg);bx(.1,.46,.1,cw2,-.42,.23,-.42,cg);bx(.1,.46,.1,cw2,.42,.23,-.42,cg);bx(.1,.46,.1,cw2,-.42,.23,.42,cg);bx(.1,.46,.1,cw2,.42,.23,.42,cg);
+    cg.position.set(csx,0,csz);cg.rotation.y=Math.atan2(-csx,-csz)+Math.PI;scene.add(cg)}
+  /* crates, barrels */
   [[-13,-4],[13,-4.5],[-14,5],[14,6]].forEach(function(p,k){var cr=bx(1.6,1.4,1.6,L(0xffffff,wood.map?T_wood():T_wood()),p[0],.7,p[1],scene);cr.rotation.y=k});
   [[-8,-6.5],[9,-6.6]].forEach(function(p){cyl(.7,.7,1.5,10,L(0x3a4a5a),p[0],.75,p[1],scene)});
   /* the one bulb */
@@ -1514,6 +1535,7 @@ function makeGame(m){
     for(i=0;i<44;i++){a=r()*6.283;var sp=70+r()*400;gm.parts.push({k:"drop",blood:true,s:1,x:x,y:y,z:22+r()*30,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp*.6,vz:120+r()*330,life:1.4,max:1.4,r:0,vr:0})}
   };
   gm.killFx=function(p,cause,x,y){
+    if(cause==="bang"&&gm.M.onBang){gm.M.onBang(p,x,y);return}
     gm.gore(x,y,cause==="boom"||cause==="mine"?1.5:1.1);
     gm.shake=cause==="boom"?16:9;gm.flash=cause==="boom"?.5:.15;
     var N=cause==="boom"?30:16,i;
@@ -1625,7 +1647,7 @@ function makeGame(m){
     var t=gm.t,dt=gm.dtLast,cam=R3.camera;
     /* characters */
     Object.keys(gm.P).forEach(function(k){
-      var p=gm.P[k],w=p.mesh;w.root.visible=p.alive&&!p.out;if(!p.alive||p.out)return;
+      var p=gm.P[k],w=p.mesh;w.root.visible=(p.alive||p.keepBody)&&!p.out;if((!p.alive&&!p.keepBody)||p.out)return;
       if(gm.M.place&&gm.M.place(p,w)){w.shadow.visible=false;return}
       var z=p===self?(mine.jumpT>0?Math.sin((1-mine.jumpT/.5)*Math.PI)*.95:0):(p.air?.6:0);
       w.root.position.set(wx(p.x),z,wz(p.y));
@@ -2131,6 +2153,7 @@ MODES.roulette=function(gm){
   var me=gm.self,holder=gm.holder,gunAt=0,aim=null,lastAim=null,shotAt=-9,busy=false,gun=null,flash=null,flashL=null,gp=new THREE.Vector3(),gyaw=0,marks=[];
   function pw(id){var p=gm.P[id];return p?new THREE.Vector3(wx(p.x),0,wz(p.y)):new THREE.Vector3()}
   function toward(id){var v=pw(id),l=Math.hypot(v.x,v.z)||1;return new THREE.Vector3(-v.x/l,0,-v.z/l)}
+  var heads=[],sprays=[],lastLive=null,GUNHAND="Right";
   function blind(){return gm.phase==="play"&&me.alive&&holder!==me.id}
   function canFire(){return gm.phase==="play"&&me.alive&&holder===me.id&&!busy&&gm.anim>=gunAt+1.8}
   function fire(id){if(!canFire())return;var p=gm.P[id];if(!p||!p.alive)return;busy=true;tx({t:"rr",target:id})}
@@ -2139,21 +2162,21 @@ MODES.roulette=function(gm){
     noLabels:true,
     role:holder===me.id?"YOU HAVE THE GUN":"YOU GO BLIND. LISTEN.",
     build:function(scene){
-      face();
+      face();Object.keys(gm.P).forEach(function(k){gm.P[k].sit=true});
       gun=new THREE.Group();var m1=L(0x3a3d40),m2=L(0x6a6e72),wd=L(0x5a3418);
       bx(.1,.12,.5,m1,0,0,.2,gun);var br=cyl(.035,.035,.5,8,m2,0,.04,.45,gun);br.rotation.x=Math.PI/2;
       var dr=cyl(.075,.075,.16,8,m2,0,0,.05,gun);dr.rotation.x=Math.PI/2;var gr=bx(.09,.28,.12,wd,0,-.18,-.08,gun);gr.rotation.x=.25;
-      gun.scale.setScalar(1.9);scene.add(gun);
+      gun.scale.setScalar(1.3);scene.add(gun);
       flash=new THREE.Mesh(new THREE.SphereGeometry(.4,8,6),B(0xffe08a));flash.visible=false;scene.add(flash);
       flashL=new THREE.PointLight(0xffb060,0,14,2);scene.add(flashL);
       gp.copy(pw(holder)).add(toward(holder).multiplyScalar(.5));gp.y=1.3;gun.position.copy(gp);
     },
     update:function(){},
     /* over your own shoulder: close behind your seat, looking down across the table */
-    camera:function(cam,t){var sk=gm.shake*.035,v=pw(me.id),l=Math.hypot(v.x/5.75,v.z/3.75)||1,ux=v.x/5.75/l,uz=v.z/3.75/l;
+    camera:function(cam,t){var sk=gm.shake*.035,v=pw(me.id),l=Math.hypot(v.x/5.1,v.z/3.0)||1,ux=v.x/5.1/l,uz=v.z/3.0/l;
       cam.fov=52;cam.updateProjectionMatrix();
-      cam.position.set(v.x+ux*3.2+(Math.random()-.5)*sk,6.6+(Math.random()-.5)*sk,v.z+uz*3.2*.8);
-      cam.lookAt(v.x*.12,.9,v.z*.12);return true},
+      cam.position.set(v.x+ux*4.4+(Math.random()-.5)*sk,8.2+(Math.random()-.5)*sk,v.z+uz*4.4*.8);
+      cam.lookAt(v.x*.15,.6,v.z*.15);return true},
     onKey:function(k){var d=parseInt(k,10);if(d>=1&&d<=5&&gm.P[d-1])fire(d-1)},
     action:function(){fire(me.id)},
     pdown:function(e){var r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height,best=null,bd=1e9;
@@ -2161,19 +2184,50 @@ MODES.roulette=function(gm){
     onRR:function(e){
       if(e.k==="rrgun"){holder=e.id;gm.holder=e.id;gunAt=gm.anim;busy=false;lastAim=aim;aim=null}
       else if(e.k==="rraim"){aim={by:e.by,target:e.target};busy=true;SFX.cock()}
-      else if(e.k==="rrshot"){shotAt=gm.anim;if(e.live){SFX.shot();gm.shake=Math.max(gm.shake,10);gm.flash=Math.max(gm.flash,.55);if(flash){flash.visible=true;flashL.intensity=260}}else SFX.click()}
+      else if(e.k==="rrshot"){shotAt=gm.anim;if(e.live){lastLive={by:e.by,target:e.target};SFX.shot();gm.shake=Math.max(gm.shake,10);gm.flash=Math.max(gm.flash,.55);if(flash){flash.visible=true;flash.scale.setScalar(1);flashL.intensity=260}}else SFX.click()}
+    },
+    onBang:function(p,x,y){
+      var w=p.mesh,self_=lastLive&&lastLive.target===p.id&&lastLive.by===p.id;
+      p.keepBody=true;p.slump=true;p.sit=false;
+      if(self_&&w.behead){
+        w.behead();
+        var hw=w.headW(),hg=new THREE.Group(),sk=L(w.skinHex===0xffffff?0xe6bd96:w.skinHex),ha=w.hairHex;
+        hg.add(new THREE.Mesh(new THREE.SphereGeometry(.15,10,8),sk));
+        var hr=new THREE.Mesh(new THREE.SphereGeometry(.157,10,6,0,6.2832,0,1.25),L(ha));hr.position.y=.01;hg.add(hr);
+        [-.055,.055].forEach(function(ex){var ey=new THREE.Mesh(new THREE.SphereGeometry(.02,5,4),B(0x111111));ey.position.set(ex,.02,.14);hg.add(ey)});
+        var ht=buildHat(p.hat);ht.scale.setScalar(.42);ht.position.y=.13;hg.add(ht);
+        hg.position.copy(hw).add(new THREE.Vector3(0,.12,0));gm.scene.add(hg);
+        var out=toward(p.id).multiplyScalar(-1);
+        heads.push({m:hg,v:new THREE.Vector3(out.x*2.6+(Math.random()-.5)*1.5,5.2,out.z*2.6+(Math.random()-.5)*1.5),spin:new THREE.Vector3((Math.random()-.5)*14,(Math.random()-.5)*14,(Math.random()-.5)*14),rest:false});
+        sprays.push({p:p,until:gm.anim+1.3});
+        gm.gore(x,y,.85);
+      }else gm.gore(x,y,.6);
     },
     render:function(t,dt){
       face();
-      var h=holder,sh=aim||(gm.anim-shotAt<.8?lastAim:null);
-      if(!gm.P[h]||!gun)return;
-      var base=pw(h),dir=toward(h),pos=new THREE.Vector3(),yaw;
-      if(sh&&sh.by===h&&sh.target===h){pos.copy(base).addScaledVector(dir,.7);pos.y=2.05;yaw=Math.atan2(-dir.x,-dir.z)}
-      else if(sh&&sh.by===h){var tp=pw(sh.target);pos.copy(base).addScaledVector(dir,.55);pos.y=1.45;yaw=Math.atan2(tp.x-pos.x,tp.z-pos.z)}
-      else{pos.copy(base).addScaledVector(dir,.5);pos.y=1.25;yaw=Math.atan2(dir.x,dir.z)}
-      gp.lerp(pos,Math.min(1,dt*8));gyaw+=angDiff(yaw,gyaw)*Math.min(1,dt*10);
-      gun.position.copy(gp);gun.rotation.y=gyaw;gun.visible=!!gm.P[h].alive||gm.anim-shotAt<.8;
-      if(flash&&flash.visible){flash.position.copy(gp).add(new THREE.Vector3(Math.sin(gyaw),0,Math.cos(gyaw)).multiplyScalar(1.2));flashL.position.copy(flash.position);flashL.intensity*=Math.pow(.0005,dt);flash.scale.multiplyScalar(Math.pow(.01,dt));if(flashL.intensity<2){flash.visible=false;flash.scale.setScalar(1);flashL.intensity=0}}
+      var h=holder,P=gm.P[h];
+      /* arms: only the gunholder's right arm is raised, everyone else rests */
+      Object.keys(gm.P).forEach(function(k){var q=gm.P[k],w=q.mesh;if(!w.pose)w.pose={kind:"gun",m:0,e:0};
+        var up=(+k===h&&q.alive&&gm.phase==="play");w.pose.kind="gun";w.pose.m=clamp(w.pose.m+(up?dt*3.2:-dt*3.2),0,1)});
+      if(P&&gun){
+        var w=P.mesh,base=pw(h),fwd=toward(h),right=new THREE.Vector3(-fwd.z,0,fwd.x),chest=base.clone();chest.y=1.4;
+        var sh=aim||(gm.anim-shotAt<.8?lastAim:null),T=new THREE.Vector3(),gd=new THREE.Vector3();
+        if(sh&&sh.by===h&&sh.target===h){var hd=w.headW?w.headW():base.clone().setY(1.7);hd=hd.clone();hd.y+=.1;T.copy(hd).addScaledVector(right,.3);gd.copy(hd).sub(T).normalize()}
+        else if(sh&&sh.by===h){var tp=pw(sh.target);tp.y=1.3;gd.copy(tp).sub(chest).normalize();T.copy(chest).addScaledVector(gd,.62).addScaledVector(right,.08)}
+        else{gd.copy(fwd).setY(-.2).normalize();T.copy(chest).addScaledVector(fwd,.4);T.y=1.15}
+        w.gunW=T;
+        var hand=w.pose.m>.5&&w.handW?w.handW(GUNHAND):null,tgt=hand?hand.clone().addScaledVector(gd,.04):T.clone();
+        gp.lerp(tgt,Math.min(1,dt*10));gun.position.copy(gp);
+        var qd=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),gd);gun.quaternion.slerp(qd,Math.min(1,dt*12));
+        gun.visible=true;
+        if(flash&&flash.visible){var tip=new THREE.Vector3(0,0,1).applyQuaternion(gun.quaternion).multiplyScalar(1.1).add(gp);flash.position.copy(tip);flashL.position.copy(tip);flashL.intensity*=Math.pow(.0005,dt);flash.scale.multiplyScalar(Math.pow(.01,dt));if(flashL.intensity<2){flash.visible=false;flash.scale.setScalar(1);flashL.intensity=0}}
+      }
+      /* the flying heads, and the red spray out of the neck */
+      heads.forEach(function(o){if(o.rest)return;o.v.y-=15*dt;o.m.position.addScaledVector(o.v,dt);o.m.rotation.x+=o.spin.x*dt;o.m.rotation.y+=o.spin.y*dt;o.m.rotation.z+=o.spin.z*dt;
+        if(o.m.position.y<.15){o.m.position.y=.15;if(Math.abs(o.v.y)>1.4){o.v.y*=-.38;o.v.x*=.6;o.v.z*=.6;o.spin.multiplyScalar(.6);var gx=o.m.position.x*40+480,gy=o.m.position.z*40+322;gm.decals.push({k:"blood",r:.5,x:gx,y:gy,v:1,c:0xffffff,op:.9,rot:Math.random()*6,h:.002});SFX.thud&&SFX.thud()}else{o.v.set(0,0,0);o.spin.set(0,0,0);o.rest=true}}
+        if(!o.rest&&Math.random()<.2)gm.parts.push({k:"drop",blood:true,s:1,x:o.m.position.x*40+480,y:o.m.position.z*40+322,z:o.m.position.y*30,vx:(Math.random()-.5)*60,vy:(Math.random()-.5)*40,vz:20,life:1,max:1,r:0,vr:0})});
+      sprays=sprays.filter(function(o){if(gm.anim>o.until)return false;var q=o.p;
+        for(var i=0;i<1;i++){var a=Math.random()*6.283,sp=30+Math.random()*80;gm.parts.push({k:"drop",blood:true,s:1,x:q.x,y:q.y,z:62,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp*.6,vz:160+Math.random()*260,life:1.3,max:1.3,r:0,vr:0})}return true});
     },
     hud:function(c,t){
       if(gm.phase!=="play")return;
