@@ -967,6 +967,7 @@ function buildHat(k){
 }
 function numTex(n){return tex("num"+n,48,32,function(c,w,h){c.clearRect(0,0,w,h);c.fillStyle="#e8e2cc";c.font="bold 26px Impact,sans-serif";c.textAlign="center";c.fillText(("00"+n).slice(-3),w/2,h-6)})}
 /* ---- PSX janitor model (skinned, driven by the same proxy rig as the old characters) ---- */
+var HATCOVER=[0,1,2,3,4,5,6,7,8,9,10]; /* hats that sit over the whole scalp: the hair is hidden under them */
 var JAN=null,JANTEX={},HAIRC=[0x17120e,0x4a2e1c,0xc9a45a,0x9a3a1a,0xb4b4b0,0xf0f0ea],SKINC=[0xffffff,0xe6bd96,0xa8794f,0x6a4a34];
 var HAIRN=["Black","Brown","Blonde","Ginger","Grey","White"],SKINN=["Pale","Tan","Brown","Dark"];
 var JANP=new GLTFLoader().loadAsync("/models/PSX_Janitor.glb").then(function(g){JAN={scene:g.scene};g.scene.traverse(function(o){if(o.isMesh&&o.material&&o.material.name==="PSX_Janitor_Coverall")JAN.cover=o.material.map.image})}).catch(function(e){console.warn("model failed",e)});
@@ -986,7 +987,7 @@ function buildJan(col,hat,num,bio){
     var n=new THREE.MeshLambertMaterial({map:map,side:m.side});
     if(nm.indexOf("Coverall")>=0)n.map=janTex(col%BODY.length);
     else if(nm.indexOf("Skin")>=0){n.color.setHex(SKINC[skinI]);n.emissive.setHex(0x2a1c14)}
-    else if(nm.indexOf("Hair")>=0||nm.indexOf("Brows")>=0){n.color.setHex(HAIRC[hairI]);n.alphaTest=.4}
+    else if(nm.indexOf("Hair")>=0||nm.indexOf("Brows")>=0){n.color.setHex(HAIRC[hairI]);n.alphaTest=.4;if(nm.indexOf("Hair")>=0&&HATCOVER.indexOf(hat|0)>=0)o.visible=false}
     if(m.transparent)n.alphaTest=.4;
     o.material=n;o.castShadow=true;o.frustumCulled=false;if(!first)first=o});
   var B={},rest={};mg.traverse(function(o){if(o.isBone){var k=o.name.replace(/^mixamorig:?/,"");B[k]=o}});
@@ -1060,7 +1061,7 @@ function buildJan(col,hat,num,bio){
     setB("Head",qc.setFromAxisAngle(ax,.15+(w.pose?w.pose.m*.22:0)).clone());
     B.Hips.updateMatrixWorld(true);
     var hq=relQ(B.Head,mg),hp=new THREE.Vector3().setFromMatrixPosition(B.Head.matrixWorld);bob.worldToLocal(hp);
-    if(w.hat){w.hat.position.copy(hp).add(new THREE.Vector3(0,.13,.01).applyQuaternion(hq));w.hat.quaternion.copy(hq)}
+    if(w.hat){w.hat.position.copy(hp).add(new THREE.Vector3(0,.12,.01).applyQuaternion(hq));w.hat.quaternion.copy(hq)}
     measure();
     if(w.cig&&skin){
       /* pinched between the (visible) index and middle fingers, lying across the knuckles, lit end out past the index */
@@ -1071,7 +1072,7 @@ function buildJan(col,hat,num,bio){
   if(first)first.onBeforeRender=function(r){var f=r.info.render.frame;if(w._fr===f)return;w._fr=f;sync()};
   w.attachCig=function(c){root.add(c);w.cig=c};
   if(num){var np=new THREE.Mesh(new THREE.PlaneGeometry(.3,.2),new THREE.MeshBasicMaterial({map:numTex(num),transparent:true,alphaTest:.3,color:0xb8b098}));np.position.set(0,1.3,-.17);np.rotation.y=Math.PI;bob.add(np)}
-  var hd=buildHat(hat);hd.scale.setScalar(.5);bob.add(hd);w.hat=hd;w.prop=hd.userData.prop||null;
+  var hd=buildHat(hat);hd.scale.setScalar(.4);bob.add(hd);w.hat=hd;w.prop=hd.userData.prop||null;
   sync();
   return w}
 function buildWorker(col,hat,num,bio){if(JAN)return buildJan(col,hat,num,bio);return buildWorkerProc(col,hat,num)}
@@ -1146,8 +1147,9 @@ function animWorker(gm,p,w,z,dt){
 }
 
 /* the minefield: dirt, rock, chain-link and barbed wire */
+var MLEN=2900,MEXIT=2620; /* Dead Ground is a long corridor: the exit truck waits at the far end */
 function genMinesC(seed){var r=rng(seed),out=[],tries=0;
-  while(out.length<22&&tries++<3000){var x=330+r()*580,y=140+r()*360;
+  while(out.length<66&&tries++<9000){var x=330+r()*(MLEN-330-480),y=140+r()*360;
     if(out.every(function(m){return(m.x-x)*(m.x-x)+(m.y-y)*(m.y-y)>72*72}))out.push({x:x,y:y})}
   return out}
 function T_dirt(){return tex("dirt",128,128,function(c,w,h,r){
@@ -1164,29 +1166,45 @@ function buildMineEnv(scene){
   scene.background=new THREE.Color(0x090a0c);scene.fog=new THREE.Fog(0x090a0c,24,50);
   scene.add(new THREE.AmbientLight(0x56606e,1.15));
   scene.add(new THREE.HemisphereLight(0x7b8da0,0x2a2218,.8));
-  var dl=new THREE.DirectionalLight(0xbcc9e0,1.15);dl.position.set(-8,14,6);sun(dl);scene.add(dl);
-  var floor=new THREE.Mesh(new THREE.PlaneGeometry(60,34),L(0xffffff,T_dirt()));floor.rotation.x=-Math.PI/2;floor.position.set(0,0,2);floor.receiveShadow=true;scene.add(floor);
+  var dl=new THREE.DirectionalLight(0xbcc9e0,1.15);dl.position.set(-8,14,6);sun(dl);dl.shadow.camera.left=-24;dl.shadow.camera.right=24;scene.add(dl);scene.add(dl.target);
+  var XE=wx(MLEN),CX=(XE-wx(0))/2+wx(0),LENW=XE-wx(0)+4,k;
+  function tc(t,rx,ry){var c=t.clone();c.repeat.set(rx,ry);c.needsUpdate=true;return c}
+  var floor=new THREE.Mesh(new THREE.PlaneGeometry(LENW+30,34),L(0xffffff,tc(T_dirt(),(LENW+30)/5,6)));floor.rotation.x=-Math.PI/2;floor.position.set(CX,0,2);floor.receiveShadow=true;scene.add(floor);
   var r=rng(77),i,rock=new THREE.IcosahedronGeometry(1,0),rm=[L(0x5c5a54),L(0x44423d),L(0x6b6860)];
   /* gravel */
-  for(i=0;i<90;i++){var m=new THREE.Mesh(rock,rm[i%3]);var sc=.07+r()*.2;m.scale.set(sc*(1+r()*.6),sc*.7,sc*(1+r()*.6));m.position.set((r()-.5)*25,sc*.4,(r()-.5)*10.4);m.rotation.y=r()*6;m.castShadow=m.receiveShadow=true;scene.add(m)}
+  for(i=0;i<300;i++){var m=new THREE.Mesh(rock,rm[i%3]);var sc=.07+r()*.2;m.scale.set(sc*(1+r()*.6),sc*.7,sc*(1+r()*.6));m.position.set(CX+(r()-.5)*LENW,sc*.4,(r()-.5)*10.4);m.rotation.y=r()*6;m.castShadow=m.receiveShadow=true;scene.add(m)}
   /* fences */
-  var chain=new THREE.MeshLambertMaterial({map:T_chain(),transparent:true,alphaTest:.4,side:THREE.DoubleSide,color:0xaab0b4});
-  var post=L(0x2b2a27),wire=L(0xffffff,T_barb());
+  var chain=new THREE.MeshLambertMaterial({map:tc(T_chain(),LENW,2),transparent:true,alphaTest:.4,side:THREE.DoubleSide,color:0xaab0b4});
+  var post=L(0x2b2a27),wire=L(0xffffff,tc(T_barb(),LENW*.55,1));
   [-5.7,5.7].forEach(function(z,side){
-    var f=new THREE.Mesh(new THREE.PlaneGeometry(26,2.2),chain);f.position.set(0,1.3,z);scene.add(f);
-    for(var x=-12.5;x<=12.5;x+=2.5){var pt=bx(.16,2.9,.16,post,x,1.4,z,scene);pt.rotation.z=(r()-.5)*.08}
-    bx(26,.12,.12,post,0,2.35,z,scene);bx(26,.1,.1,post,0,.25,z,scene);
-    var bw=cyl(.26,.26,26,8,wire,0,2.75,z+(side?.15:-.15),scene);bw.rotation.z=Math.PI/2;
-    var bw2=cyl(.2,.2,26,8,wire,0,2.45,z+(side?-.2:.2),scene);bw2.rotation.z=Math.PI/2});
-  var ef=new THREE.Mesh(new THREE.PlaneGeometry(11.4,2.2),chain);ef.rotation.y=Math.PI/2;ef.position.set(12.5,1.3,0);scene.add(ef);
-  for(var z=-5.7;z<=5.7;z+=2.85)bx(.16,2.9,.16,post,12.5,1.4,z,scene);
-  var ew=cyl(.26,.26,11.6,8,wire,12.5,2.75,0,scene);ew.rotation.x=Math.PI/2;
+    var f=new THREE.Mesh(new THREE.PlaneGeometry(LENW,2.2),chain);f.position.set(CX,1.3,z);scene.add(f);
+    for(var x=CX-LENW/2;x<=CX+LENW/2;x+=2.5){var pt=bx(.16,2.9,.16,post,x,1.4,z,scene);pt.rotation.z=(r()-.5)*.08}
+    bx(LENW,.12,.12,post,CX,2.35,z,scene);bx(LENW,.1,.1,post,CX,.25,z,scene);
+    var bw=cyl(.26,.26,LENW,8,wire,CX,2.75,z+(side?.15:-.15),scene);bw.rotation.z=Math.PI/2;
+    var bw2=cyl(.2,.2,LENW,8,wire,CX,2.45,z+(side?-.2:.2),scene);bw2.rotation.z=Math.PI/2});
+  /* start fence behind the spawn */
+  var sf=new THREE.Mesh(new THREE.PlaneGeometry(11.4,2.2),chain);sf.rotation.y=Math.PI/2;sf.position.set(wx(0)-1,1.3,0);scene.add(sf);
   /* outside: dead grass, boulders */
   var grass=new THREE.ConeGeometry(.06,1,3),gm_=[L(0x8c7f5c),L(0x6e6446),L(0xa89a6c)];
-  for(i=0;i<260;i++){var side=r()<.5?-1:1,gz=side*(6.3+r()*4),g=new THREE.Mesh(grass,gm_[i%3]);var gh=.5+r()*1.1;g.scale.set(1,gh,1);g.position.set((r()-.5)*30,gh*.5,gz);g.rotation.set((r()-.5)*.5,0,(r()-.5)*.5);scene.add(g)}
-  for(i=0;i<16;i++){var bm=new THREE.Mesh(rock,rm[i%3]);var bs=.7+r()*1.6;bm.scale.set(bs*1.3,bs*.8,bs);var bside=i%2?-1:1;bm.position.set((r()-.5)*30,bs*.35,bside*(7+r()*3));bm.rotation.y=r()*6;bm.castShadow=bm.receiveShadow=true;scene.add(bm)}
-  for(i=0;i<5;i++){var cm=new THREE.Mesh(rock,rm[1]);var cs=1.4+r()*1.6;cm.scale.set(cs,cs*1.2,cs);cm.position.set(13.5+r()*2,cs*.5,-4+i*2.5);cm.castShadow=true;scene.add(cm)}
-  var mt=motes(scene,160,28,5,14,0xaab4c4);
+  for(i=0;i<700;i++){var side=r()<.5?-1:1,gz=side*(6.3+r()*4),g=new THREE.Mesh(grass,gm_[i%3]);var gh=.5+r()*1.1;g.scale.set(1,gh,1);g.position.set(CX+(r()-.5)*LENW,gh*.5,gz);g.rotation.set((r()-.5)*.5,0,(r()-.5)*.5);scene.add(g)}
+  for(i=0;i<48;i++){var bm=new THREE.Mesh(rock,rm[i%3]);var bs=.7+r()*1.6;bm.scale.set(bs*1.3,bs*.8,bs);var bside=i%2?-1:1;bm.position.set(CX+(r()-.5)*LENW,bs*.35,bside*(7+r()*3));bm.rotation.y=r()*6;bm.castShadow=bm.receiveShadow=true;scene.add(bm)}
+  /* the exit truck: box van parked across the end of the corridor, open at the back */
+  var tk=new THREE.Group(),van=L(0x7d8a8a),vdk=L(0x1b1d1e),rubber=L(0x121110),yel=L(0xf2c230);
+  var TX=wx(MEXIT)+3.4; /* cargo box centre */
+  bx(.25,3.6,5.2,van,TX+2.8,2.1,0,tk);bx(6.0,.25,5.2,van,TX,3.9,0,tk);bx(6.0,.25,5.2,vdk,TX,.5,0,tk);
+  bx(6.0,3.6,.25,van,TX,2.1,-2.6,tk);bx(6.0,3.6,.25,van,TX,2.1,2.6,tk);
+  bx(5.6,.08,4.8,L(0x3a3a38),TX,.66,0,tk);
+  bx(2.2,2.7,4.4,van,TX+4.3,1.65,0,tk);bx(.1,1.1,3.6,B(0x10181c),TX+5.42,2.5,0,tk);
+  [[TX-2,2.7],[TX+3.8,2.7],[TX-2,-2.7],[TX+3.8,-2.7]].forEach(function(w){var wh=cyl(.7,.7,.5,10,rubber,w[0],.7,w[1],tk);wh.rotation.x=Math.PI/2});
+  /* hazard stripes on the open end, a green EXIT sign, warm glow from inside */
+  [-2.6,2.6].forEach(function(z){for(var q=0;q<6;q++)bx(.32,.5,.3,q%2?yel:vdk,TX-3.1,.75+q*.55,z,tk)});
+  var sg=bx(.12,.7,2.4,B(0x2cff6a),TX-3.1,3.6,0,tk);sg.castShadow=false;
+  var tl=new THREE.PointLight(0xffe2a8,60,16,2);tl.position.set(TX-1,2.6,0);tk.add(tl);
+  var gl=new THREE.PointLight(0x40ff80,40,14,2);gl.position.set(TX-3.6,3.4,0);tk.add(gl);
+  scene.add(tk);
+  var mg=new THREE.Group();scene.add(mg);var mt=motes(mg,160,28,5,14,0xaab4c4);
+  /* the camera hook calls this to keep sun shadows and dust around the player */
+  scene.userData.follow=function(px){dl.position.set(px-8,14,6);dl.target.position.set(px,0,0);dl.target.updateMatrixWorld();mg.position.x=px};
   return{update:function(t){mt(t)}};
 }
 
@@ -2015,13 +2033,16 @@ MODES.sniper=function(gm){
 
 /* ---- Dead Ground ---- */
 MODES.mines=function(gm){
-  var BAND={x0:24,x1:936,y0:124,y1:520},mines=genMinesC(gm.seed),meshes=[],rings=[],fill,tractor,drum,mow,beacon,hl,bl,boomLife=0;
+  var BAND={x0:24,x1:MLEN-120,y0:124,y1:520},mines=genMinesC(gm.seed),meshes=[],rings=[],fill,tractor,drum,mow,beacon,hl,bl,boomLife=0;
   var pingId=0,pingAt=-99,pingX=-9999,pingY=-9999,lastK=-1,acc=0;
-  function trX(t){t=Math.max(0,t);return -90+11*t+.17*t*t}
+  function trX(t){t=Math.max(0,t);return -200+30*t+.3*t*t}
   return{
     mines:mines,rotView:true,
+    /* sonar is manual now: SPACE sends a ping, with a short recharge */
+    action:function(){var me=gm.self;if(gm.anim-pingAt<1.6)return;pingId++;pingAt=gm.anim;pingX=me.x;pingY=me.y;SFX.ping()},
     camera:function(cam,t){var me=gm.self,sk=gm.shake*.035,px=wx(me.x);
       if(cam.fov!==40){cam.fov=40;cam.updateProjectionMatrix()}
+      if(gm.scene.userData.follow)gm.scene.userData.follow(px);
       cam.position.set(px-5.2+(Math.random()-.5)*sk,16.5+(Math.random()-.5)*sk,.15);cam.lookAt(px+3.4,0,.15);return true},
     build:function(scene){
       mines.forEach(function(m,i){
@@ -2054,9 +2075,9 @@ MODES.mines=function(gm){
       mow=new THREE.Mesh(new THREE.PlaneGeometry(1,10.8),new THREE.MeshBasicMaterial({color:0x17110c,transparent:true,opacity:.85,depthWrite:false}));mow.rotation.x=-Math.PI/2;mow.position.y=.03;scene.add(mow);
     },
     update:function(dt,t){
-      var me=gm.self,k=Math.floor(t/2);
-      if(k!==lastK){lastK=k;pingId++;pingAt=gm.anim;pingX=me.x;pingY=me.y;SFX.ping()}
+      var me=gm.self;
       gm.move(dt,(me.stage|0)>=1?66:172,BAND);
+      if(!me.out&&me.alive&&me.x>=MEXIT){me.out=true;tx({t:"escape"});SFX.ok()}
       var prox=clamp(1-(me.x-trX(t))/320,0,1);gm.shake=Math.max(gm.shake,prox*3);
       engineSet(gm.phase==="play"&&t>=0,.05+.32*clamp(1-Math.max(0,me.x-trX(t))/650,0,1),1);
     },
@@ -2097,14 +2118,14 @@ MODES.mines=function(gm){
     },
     hud:function(c,t){
       var me=gm.self,X0=210,X1=750,Y=H-72;
-      function f(px){return X0+clamp(px/960,0,1)*(X1-X0)}
+      function f(px){return X0+clamp(px/MLEN,0,1)*(X1-X0)}
       var fx=trX(t);
       c.fillStyle="rgba(0,0,0,.55)";c.fillRect(X0-6,Y-13,X1-X0+12,26);
       c.fillStyle="#2a2620";c.fillRect(X0,Y-4,X1-X0,8);c.fillStyle="#8a3a16";c.fillRect(X0,Y-4,Math.max(0,f(fx)-X0),8);
       c.fillStyle="#ff6a30";c.fillRect(f(fx)-3,Y-10,6,20);
       Object.keys(gm.P).forEach(function(k){var p=gm.P[k];if(!p.alive)return;c.fillStyle=BODY[p.col%BODY.length];c.beginPath();c.arc(f(p.x),Y,p.id===me.id?6:4,0,6.3);c.fill();if(p.id===me.id){c.strokeStyle="#fff";c.lineWidth=2;c.stroke()}});
       c.font="700 15px 'Barlow Condensed',sans-serif";c.fillStyle="#c9a58a";c.textAlign="right";
-      if(gm.phase==="play"&&me.alive){var ph=(t%2)/2;c.strokeStyle="rgba(255,70,60,.25)";c.lineWidth=4;c.beginPath();c.arc(W-52,H-96,16,0,6.3);c.stroke();c.strokeStyle="#ff463c";c.beginPath();c.arc(W-52,H-96,16,-1.5708,-1.5708+6.2832*ph);c.stroke();c.textAlign="center";c.font="700 14px 'Barlow Condensed',sans-serif";c.fillStyle="#ff8a80";c.fillText("SONAR",W-52,H-68)}
+      if(gm.phase==="play"&&me.alive){var ph=clamp((gm.anim-pingAt)/1.6,0,1);c.strokeStyle="rgba(255,70,60,.25)";c.lineWidth=4;c.beginPath();c.arc(W-52,H-96,16,0,6.3);c.stroke();c.strokeStyle="#ff463c";c.beginPath();c.arc(W-52,H-96,16,-1.5708,-1.5708+6.2832*ph);c.stroke();c.textAlign="center";c.font="700 14px 'Barlow Condensed',sans-serif";c.fillStyle="#ff8a80";c.fillText("SPACE",W-52,H-68)}
       if(me.alive&&(me.stage|0)>=1&&gm.phase==="play"){c.textAlign="center";c.font="26px 'Black Ops One',Impact,sans-serif";c.fillStyle="#ff5a4a";c.strokeStyle="#000";c.lineWidth=5;var tx_="NO LEGS. ONE MORE HIT AND YOU'RE DONE.";}
     }
   };

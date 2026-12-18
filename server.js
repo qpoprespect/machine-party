@@ -19,16 +19,17 @@ const GAMES = {
   laser:  { title: "Spin Cycle",     dur: 40, rule: "Something is spinning and it is not friendly. Jump it.", hint: "Move: WASD or arrows   Jump: SPACE" },
   barrel: { title: "Hot Barrel",     dur: 75, rule: "Whoever holds the barrel when it pops is done. Touch someone to pass it.", hint: "Move: WASD or arrows" },
   sniper: { title: "Sniper Alley",   dur: 45, rule: "One of you is the sniper up in the tower. Everyone else must reach the door under it. Hide behind the junk.", hint: "Runners: WASD   Sniper: mouse to look, click to shoot, right-click or Z to scope" },
-  mines:  { title: "Dead Ground",    dur: 55, rule: "A minefield. Your sonar pings every 2 seconds. A shredder tractor is coming. Lose your legs once, you crawl. Twice, you're done. Mines hurt everyone nearby.", hint: "Move: WASD or arrows   Keep moving east" },
+  mines:  { title: "Dead Ground",    dur: 80, rule: "A long minefield with a shredder tractor behind you. Press SPACE to fire your sonar and spot the mines. Lose your legs once, you crawl. Twice, you're done. Mines hurt everyone nearby. Reach the exit truck at the far end to survive.", hint: "Move: WASD or arrows   Sonar: SPACE (or the button)" },
   chug:   { title: "Chug Off",       dur: 30, rule: "Mash SPACE to chug your beer. First to finish wins. Then everyone smashes their bottle over the winner's head. Winning is a mistake.", hint: "Mash SPACE (or tap ACT)" },
   sort:   { title: "Sort-O-Matic",   dur: 28, rule: "Match the colours to the chutes. Lowest score gets recycled.", hint: "Chutes: A S D  (or J K L, or tap)" },
   dark:   { title: "Last Bulb",      dur: 42, rule: "The bulbs are dying. When the lights go out, be standing under one that's still on. Something lives in the dark.", hint: "Move: WASD or arrows   Shove: SPACE   Flickering = doomed" }
 };
 function mulberry(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const MLEN = 2900, MEXIT = 2620; /* keep in step with the client */
 function genMines(seed) {
   const r = mulberry(seed), out = []; let tries = 0;
-  while (out.length < 22 && tries++ < 3000) {
-    const x = 330 + r() * 580, y = 140 + r() * 360;
+  while (out.length < 66 && tries++ < 9000) {
+    const x = 330 + r() * (MLEN - 330 - 480), y = 140 + r() * 360;
     if (out.every(m => (m.x - x) ** 2 + (m.y - y) ** 2 > 72 * 72)) out.push({ x, y, boom: false });
   }
   return out;
@@ -49,7 +50,7 @@ function genDark(seed, dur) {
 const darkSafe = (cy, x, y) => cy.safe.some(b => (DARK_BULBS[b].x - x) ** 2 + (DARK_BULBS[b].y - y) ** 2 < cy.rad * cy.rad);
 const CHUG_GOAL = 45, NHAT = 15, NCOL = 12;
 const look = (v, max, d) => (Number.isInteger(v) && v >= 0 && v < max ? v : d);
-const tractorX = t => -90 + 11 * t + 0.17 * t * t;
+const tractorX = t => -200 + 30 * t + 0.3 * t * t;
 const ORDER_OVERRIDE = (process.env.MP_ORDER || "").split(",").filter(k => GAMES[k]);
 const rooms = new Map();
 
@@ -206,14 +207,16 @@ function botTick(room, dt) {
       }
     } else if (mini.g === "mines") {
       let vx = 1, vy = (a.ty2 - p.y) / 200;
-      if (!a.sloppy) for (const m of mini.mines) {
+      const reach = a.sloppy ? 42 : 100;
+      for (const m of mini.mines) {
         if (m.boom) continue;
         const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
-        if (d < 52 && m.x > p.x - 20) { vx += dx / (d || 1) * 1.5; vy += (dy === 0 ? 1 : dy / d) * 2.4; }
+        if (d < reach && m.x > p.x - 30) { const w = 1 - d / reach; vx += dx / (d || 1) * 1.2 * w; vy += (dy === 0 ? 1 : dy / d) * 3.2 * w; }
       }
-      if (p.x > 900) vx = -0.2;
-      const n = Math.hypot(vx, vy) || 1, sp = p.stage ? 38 : 78;
-      p.x = clampN(p.x + vx / n * sp * dt, 40, 940); p.y = clampN(p.y + vy / n * sp * dt, 110, 520);
+      vx = Math.max(vx, 0.25);
+      if (p.x >= MEXIT) { p.out = true; broadcast(room, { t: "ev", k: "escaped", id: p.id }); checkEnd(room); continue; }
+      const n = Math.hypot(vx, vy) || 1, sp = p.stage ? 56 : 105;
+      p.x = clampN(p.x + vx / n * sp * dt, 40, MLEN - 120); p.y = clampN(p.y + vy / n * sp * dt, 110, 520);
       p.face = vx < 0 ? -1 : 1;
     } else if (mini.g === "chug") {
       if (mini.won >= 0) continue;
@@ -283,6 +286,10 @@ function checkEnd(room) {
     if (left === 0 || !sn || !sn.alive) mini.endTimer = setTimeout(() => endMini(room), 1800);
     return;
   }
+  if (mini.g === "mines") {
+    if (!room.players.some(p => p.alive && !p.out)) mini.endTimer = setTimeout(() => endMini(room), 2200);
+    return;
+  }
   if (alive(room).length <= 1) mini.endTimer = setTimeout(() => endMini(room), 2400);
 }
 function pickHolder(room) {
@@ -308,6 +315,7 @@ function endMini(room) {
       if (min !== max) live.filter(p => p.s === min).forEach(p => killPlayer(room, p, "recycled"));
     }
   }
+  if (mini.g === "mines") room.players.filter(p => p.alive && !p.out).forEach(p => killPlayer(room, p, "mow"));
   if (mini.g === "sniper") {
     const sn = room.players[mini.sniper];
     if (sn && sn.alive) room.players.filter(p => p.alive && !p.out && p.id !== mini.sniper).forEach(p => killPlayer(room, p, "late"));
@@ -367,13 +375,13 @@ function tickRoom(room) {
     const tt = (t - mini.startAt) / 1000, fx = tractorX(tt);
     mini.mines.forEach((m, i) => {
       if (m.boom) return;
-      const stepper = room.players.find(p => p.alive && (p.x - m.x) ** 2 + (p.y - m.y) ** 2 < 24 * 24);
+      const stepper = room.players.find(p => p.alive && !p.out && (p.x - m.x) ** 2 + (p.y - m.y) ** 2 < 24 * 24);
       if (!stepper) return;
       m.boom = true;
       broadcast(room, { t: "ev", k: "boom", i, x: Math.round(m.x), y: Math.round(m.y) });
-      room.players.forEach(p => { if (p.alive && (p.x - m.x) ** 2 + (p.y - m.y) ** 2 < 78 * 78) hurt(room, p, "mine"); });
+      room.players.forEach(p => { if (p.alive && !p.out && (p.x - m.x) ** 2 + (p.y - m.y) ** 2 < 78 * 78) hurt(room, p, "mine"); });
     });
-    room.players.forEach(p => { if (p.alive && p.x < fx) hurt(room, p, "mow"); });
+    room.players.forEach(p => { if (p.alive && !p.out && p.x < fx) hurt(room, p, "mow"); });
   }
   if (room.players.some(p => p.bot)) botTick(room, TICK_MS / 1000);
   const snap = { t: "snap", p: room.players.map(p => [p.id, Math.round(p.x), Math.round(p.y), p.air, p.face, p.s, p.out ? 2 : p.alive ? 1 : 0, p.stage | 0]), now: t };
@@ -450,7 +458,7 @@ function onMessage(ws, raw) {
     if (b) { room.players = room.players.filter(x => x !== b); room.players.forEach((x, i) => { x.id = i; }); room.hostId = room.players.find(x => !x.bot).id; pushRoom(room); }
   } else if (m.t === "pos" && playing && p.alive) {
     const x = +m.x, y = +m.y;
-    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-40, Math.min(1000, x)); p.y = Math.max(0, Math.min(540, y)); }
+    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-40, Math.min(3200, x)); p.y = Math.max(0, Math.min(540, y)); }
     p.air = m.a ? 1 : 0; p.face = m.f < 0 ? -1 : 1;
     if (mini.g === "sniper" && p.id === mini.sniper && isFinite(+m.ax) && isFinite(+m.ay)) mini.aim = { x: Math.max(0, Math.min(960, +m.ax)), y: Math.max(0, Math.min(540, +m.ay)) };
     if (mini.g === "sort" && isFinite(+m.s)) p.s = Math.max(-99, Math.min(999, Math.round(+m.s)));
@@ -465,7 +473,7 @@ function onMessage(ws, raw) {
     const ids = Array.isArray(m.ids) ? m.ids.slice(0, 8) : [];
     broadcast(room, { t: "ev", k: "shot", x: Math.round(+m.x) || 0, y: Math.round(+m.y) || 0 });
     ids.forEach(id => { const o = room.players[id | 0]; if (o && o.alive && !o.out && o.id !== mini.sniper) killPlayer(room, o, "shot"); });
-  } else if (m.t === "escape" && playing && mini.g === "sniper" && p.alive && !p.out && p.id !== mini.sniper && p.x > 860 && now() >= mini.startAt) {
+  } else if (m.t === "escape" && playing && p.alive && !p.out && now() >= mini.startAt && ((mini.g === "sniper" && p.id !== mini.sniper && p.x > 860) || (mini.g === "mines" && p.x >= MEXIT - 30))) {
     p.out = true;
     broadcast(room, { t: "ev", k: "escaped", id: p.id });
     checkEnd(room);
