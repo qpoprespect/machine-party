@@ -5,51 +5,61 @@ import {SFX} from "./sound.js";
 import {worker} from "./draw2d.js";
 import {wx,wz,proj} from "./gl.js";
 export function hud(c,gm){
-  var t=gm.t,alive=0,n=0;
-  Object.keys(gm.P).forEach(function(k){n++;if(gm.P[k].alive)alive++});
-  /* scoreboard */
-  c.textAlign="left";c.font="700 18px 'Barlow Condensed',sans-serif";
-  var ids=Object.keys(gm.P),i;
-  for(i=0;i<ids.length;i++){var p=gm.P[ids[i]],y=22+i*21;
-    c.fillStyle="rgba(0,0,0,.55)";c.fillRect(8,y-15,150,19);
-    c.fillStyle=p.alive?BODY[p.col%BODY.length]:"#4a4136";c.fillRect(8,y-15,5,19);
-    c.fillStyle=p.alive?(p.id===gm.self.id?"#f2c230":"#d9d2bd"):"#7a725f";
-    c.fillText((p.out?"✔ ":p.alive?"":"✖ ")+(p.id===gm.sniper&&gm.g==="sniper"?"◎ ":"")+p.name.slice(0,10),18,y);
-    c.textAlign="right";c.fillText(String(p.total),152,y);c.textAlign="left";
-  }
-  /* title + timer */
-  c.textAlign="center";c.font="22px 'Black Ops One',Impact,sans-serif";c.fillStyle="#f2c230";c.lineWidth=5;c.strokeStyle="#000";
-  c.strokeText(gm.title.toUpperCase(),W/2,30);c.fillText(gm.title.toUpperCase(),W/2,30);
-  if(gm.phase==="play"){var left=Math.max(0,Math.ceil(gm.dur-gm.t));
-    c.font="700 26px 'Barlow Condensed',sans-serif";c.fillStyle=left<=5?"#e0302a":"#d9d2bd";c.strokeText(left+"s",W/2,58);c.fillText(left+"s",W/2,58)}
-  c.textAlign="right";c.font="700 18px 'Barlow Condensed',sans-serif";c.fillStyle="#a9a28a";
-  c.fillText("GAME "+(gm.idx+1)+" OF "+gm.total,W-12,24);c.fillText(alive+" STANDING",W-12,44);
-  /* ticker */
-  c.textAlign="center";c.font="700 22px 'Barlow Condensed',sans-serif";
-  gm.ticker.forEach(function(k,i){c.globalAlpha=Math.min(1,k.life*1.5);c.lineWidth=5;c.strokeStyle="#000";c.strokeText(k.txt,W/2,90+i*26);c.fillStyle="#ffcf5a";c.fillText(k.txt,W/2,90+i*26)});c.globalAlpha=1;
-  /* dead banner */
-  if(gm.self.out&&gm.self.alive&&gm.phase==="play"){c.font="30px 'Black Ops One',Impact,sans-serif";c.fillStyle="rgba(125,211,106,.95)";c.strokeText("YOU MADE IT. WATCH THE REST SWEAT.",W/2,H-24);c.fillText("YOU MADE IT. WATCH THE REST SWEAT.",W/2,H-24)}
-  if(!gm.self.alive&&gm.phase==="play"){c.font="30px 'Black Ops One',Impact,sans-serif";c.fillStyle="rgba(224,48,42,.9)";c.strokeText("YOU'RE DEAD. ENJOY THE SHOW.",W/2,H-24);c.fillText("YOU'RE DEAD. ENJOY THE SHOW.",W/2,H-24)}
+  var t=gm.t;
+  /* no scoreboard, title, timer or captions while playing: just the arena */
+  /* the one message kept: you got out, you are safe, you are just watching now */
+  if(gm.phase==="play"&&gm.self.out&&gm.self.alive){c.textAlign="center";c.font="30px 'Black Ops One',Impact,sans-serif";c.fillStyle="#7dd36a";c.strokeStyle="#000";c.lineWidth=5;var em="YOU MADE IT OUT. WATCH THE REST SWEAT.";c.strokeText(em,W/2,H-24);c.fillText(em,W/2,H-24)}
   /* intro: CRT briefing terminal -> round card -> countdown with a YOU marker */
   if(gm.phase==="intro")introDraw(c,gm);
   if((gm.phase==="intro"&&gm.t>=-3.2)||(gm.phase==="play"&&gm.t<2.6))youMark(c,gm);
-  if(gm.phase==="play"&&gm.t<0.9){c.textAlign="center";c.font="110px 'Black Ops One',Impact,sans-serif";c.globalAlpha=1-gm.t/.9;c.fillStyle="#f2c230";c.strokeStyle="#000";c.lineWidth=8;c.strokeText("GO!",W/2,H/2+30);c.fillText("GO!",W/2,H/2+30);c.globalAlpha=1}
-  /* results */
-  if(gm.phase==="results"&&gm.results){
-    c.fillStyle="rgba(8,6,4,.82)";c.fillRect(0,0,W,H);
-    c.textAlign="center";c.font="46px 'Black Ops One',Impact,sans-serif";c.fillStyle="#f2c230";c.fillText("SHIFT REPORT",W/2,86);
-    var rows=gm.results.rows.slice().sort(function(a,b){return b.total-a.total}),k;
-    for(k=0;k<rows.length;k++){
-      var r=rows[k],p=gm.P[r.id],y=140+k*44;
-      c.fillStyle=k===0?"rgba(242,194,48,.18)":"rgba(255,255,255,.06)";c.fillRect(250,y-28,460,38);
-      c.save();c.translate(282,y+8);c.scale(.6,.6);worker(c,0,0,{col:p.col,hat:p.hat,face:1,walk:0,alpha:r.alive?1:.45});c.restore();
-      c.textAlign="left";c.font="700 26px 'Barlow Condensed',sans-serif";c.fillStyle=r.alive?"#d9d2bd":"#7a725f";c.fillText(p.name,314,y+2);
-      c.textAlign="right";c.fillStyle=r.gain>0?"#7dd36a":"#7a725f";c.fillText("+"+r.gain,610,y+2);c.fillStyle="#f2c230";c.font="30px 'Black Ops One',Impact,sans-serif";c.fillText(String(r.total),696,y+3);
-    }
-    var left=Math.max(0,Math.ceil((gm.results.nextIn-(Date.now()-gm.resultsAt))/1000));
-    c.textAlign="center";c.font="700 22px 'Barlow Condensed',sans-serif";c.fillStyle="#a9a28a";
-    c.fillText(gm.idx+1>=gm.total?"FINAL RESULTS IN "+left:"NEXT GAME IN "+left,W/2,H-34);
+  /* results: green CRT scoreboard */
+  if(gm.phase==="results"&&gm.results)resultsDraw(c,gm);
+}
+function pad4(n){n=String(Math.max(0,n|0));while(n.length<4)n="0"+n;return n}
+function resultsDraw(c,gm){
+  var rs=gm.results,el=(Date.now()-gm.resultsAt)/1000,i,k;
+  c.fillStyle="#020a03";c.fillRect(0,0,W,H);
+  c.fillStyle="rgba(40,140,50,.10)";for(i=0;i<8;i++)for(k=0;k<6;k++)if((i+k)%2)c.fillRect(i*120,k*90,120,90);
+  c.save();c.textAlign="left";c.textBaseline="alphabetic";
+  glowText(c,"DISTRIBUTE NEURAL NETWORK MONITOR DATA POINTS",44,40,"24px "+PXF,PH,8);
+  glowText(c,"REF. "+pad4(rs.idx+1)+" - INTERNAL USE ONLY",W-290,32,"18px "+PXF,PHD,4);
+  /* left: your score */
+  var mine=rs.rows.filter(function(r){return r.id===gm.self.id})[0]||{gain:0,total:0};
+  glowText(c,"GENE",44,120,"34px "+PXF,PH,8);glowText(c,"MUTATION SCORE",44,152,"34px "+PXF,PH,8);
+  var shown=Math.round((mine.total-mine.gain)+mine.gain*Math.min(1,Math.max(0,(el-.6)/1.4)));
+  glowText(c,pad4(shown),36,330,"150px "+PXF,PH,16);
+  c.strokeStyle=PH;c.lineWidth=4;c.shadowColor=PH;c.shadowBlur=8;
+  for(i=0;i<3;i++){var yy=372+i*26;c.beginPath();c.ellipse(130,yy,92,20,0,0,6.3);c.stroke()}
+  c.shadowBlur=0;
+  glowText(c,mine.gain>0?"+"+mine.gain+" THIS ROUND":"+0 - YOU PLACED LAST",44,470,"26px "+PXF,mine.gain>0?PH:"#ff6a5a",6);
+  /* right: leaderboard */
+  var rows=rs.rows.slice().sort(function(a,b){return b.total-a.total});
+  for(k=0;k<rows.length;k++){
+    var r=rows[k],p=gm.P[r.id],y=104+k*50,rank=1;
+    for(i=0;i<k;i++)if(rows[i].total>r.total)rank++;
+    if(el<.15*k)continue;
+    c.strokeStyle=PH;c.lineWidth=3;c.shadowColor=PH;c.shadowBlur=6;
+    c.strokeRect(430,y-22,22,22);c.strokeRect(500,y-22,22,22);c.beginPath();c.moveTo(452,y-11);c.lineTo(500,y-11);c.stroke();
+    if(r.alive){c.fillStyle=PH;c.fillRect(506,y-16,10,10)}
+    c.shadowBlur=0;
+    var isMe=r.id===gm.self.id,col=r.alive?PH:PHD;
+    glowText(c,rank+".",548,y,"40px "+PXF,col,6);
+    glowText(c,pad4(r.total),594,y,"40px "+PXF,col,6);
+    glowText(c,(p?p.name:"?").slice(0,12),690,y,"40px "+PXF,isMe?"#eaffea":col,isMe?12:6);
+    if(r.gain>0)glowText(c,"+"+r.gain,W-100,y-2,"22px "+PXF,PHD,4);
   }
+  /* bottom right: intermission block */
+  var bx=470,by=330,bw=450,bh=150;
+  c.strokeStyle=PH;c.lineWidth=3;c.shadowColor=PH;c.shadowBlur=6;c.strokeRect(bx,by,bw,bh);
+  c.beginPath();c.moveTo(bx,by+30);c.lineTo(bx+bw,by+30);c.stroke();c.shadowBlur=0;
+  glowText(c,"INTERMISSION SYSTEM BLOCK PROCESS FW",bx+10,by+23,"20px "+PXF,PH,4);
+  var left=Math.max(0,Math.ceil((rs.nextIn-(Date.now()-gm.resultsAt))/1000)),fin=gm.idx+1>=gm.total;
+  glowText(c,(fin?"FINAL RESULTS IN ":"NEXT SIMULATION IN ")+left,bx+14,by+78,"34px "+PXF,PH,8);
+  glowText(c,rs.title.toUpperCase()+" COMPLETE",bx+14,by+108,"22px "+PXF,PHD,4);
+  var bits="";for(i=0;i<16;i++)bits+=((Math.floor(el*3)*7+i*5+left*3)%3?"1":"0");
+  glowText(c,bits,bx+14,by+136,"20px "+PXF,PHD,3);
+  c.restore();
+  crtGlass(c,.9);
 }
 var PXF="'VT323','Share Tech Mono',monospace",PH="#a6ffa6",PHD="#4fae55",TAGLINE={press:"STAY OFF THE RED TILES.",belt:"KEEP MOVING. SHOVE IF YOU MUST.",laser:"JUMP THE BEAM.",barrel:"DO NOT BE HOLDING IT.",sniper:"KEEP LOW. MAKE THE DOOR.",mines:"SCAN AHEAD. WATCH YOUR STEP.",chug:"FINISH FIRST. REGRET IT LATER.",sort:"MATCH THE CHUTES.",dark:"STAND IN THE LIGHT."};
 var _grime=null;
@@ -78,7 +88,7 @@ function icon(c,g,x,y){
   else{c.beginPath();c.moveTo(-26,12);c.lineTo(-14,-10);c.lineTo(-2,12);c.closePath();c.stroke();c.strokeRect(6,-8,18,18);c.beginPath();c.arc(-4,30,0,0,0);c.stroke()}
   c.restore()}
 function introDraw(c,gm){
-  var T0=gm.introLen||12.5,tT=6.3,tR=3.0,ts=gm.briefing?Math.min(gm.anim,tT-.001):gm.t+T0;
+  var T0=12.5,tT=6.3,tR=3.0,ts=gm.briefing?Math.min(gm.anim,tT-.001):gm.t+T0;
   c.save();c.textAlign="left";
   if(ts<tT){
     /* --- briefing terminal --- */
@@ -123,7 +133,8 @@ function introDraw(c,gm){
     c.fillStyle="#000";c.fillRect(0,0,W,H);
     var al=rs>tR-.4?Math.max(0,(tR-rs)/.4):1;c.globalAlpha=al;
     c.textAlign="center";c.save();if(c.letterSpacing!==undefined)c.letterSpacing="2px";
-    glowText(c,"Round "+(gm.idx+1)+"/"+gm.total,W/2,H/2-6,"96px "+PXF,PH,16);
+    glowText(c,"ROUND "+(gm.ri+1)+" OF "+gm.rounds,W/2,H/2-86,"34px "+PXF,PHD,8);
+    glowText(c,"Game "+(gm.gi+1)+"/"+gm.games,W/2,H/2-6,"96px "+PXF,PH,16);
     var tg=(TAGLINE[gm.g]||"").toUpperCase(),tt2=typed(tg,rs-.5,24);
     if(c.letterSpacing!==undefined)c.letterSpacing="5px";
     glowText(c,tt2+(Math.floor(rs*2.5)%2===0||tt2.length<tg.length?"_":""),W/2,H/2+46,"34px "+PXF,PH,8);
@@ -131,8 +142,15 @@ function introDraw(c,gm){
     c.restore();c.globalAlpha=1;crtGlass(c,.5);
   }else{
     /* --- countdown over the live scene --- */
-    if(gm.M&&gm.M.role){c.textAlign="center";c.font="40px 'Black Ops One',Impact,sans-serif";c.fillStyle=gm.M.role.indexOf("SNIPER")>0?"#e0302a":"#7dd36a";c.strokeStyle="#000";c.lineWidth=6;c.strokeText(gm.M.role,W/2,H-90);c.fillText(gm.M.role,W/2,H-90)}
-    var q=gm.t;if(q>-3){var cnt=Math.ceil(-q);c.textAlign="center";c.font="120px 'Black Ops One',Impact,sans-serif";c.fillStyle="#e0302a";c.strokeStyle="#000";c.lineWidth=8;var tx_=String(cnt);c.strokeText(tx_,W/2,H/2+40);c.fillText(tx_,W/2,H/2+40)}
+    if(gm.M&&gm.M.role){c.textAlign="center";c.font="40px 'Black Ops One',Impact,sans-serif";c.fillStyle=gm.M.role.indexOf("SNIPER")>0?"#e0302a":"#f2c230";c.strokeStyle="#000";c.lineWidth=6;c.strokeText(gm.M.role,W/2,H-90);c.fillText(gm.M.role,W/2,H-90)}
+    var q=gm.t;if(q>-3){ /* no 3-2-1: a short line of code types out, then a pause until the round starts */
+      var ts2=q+3,l1=typed(">> LOADING SUBJECTS ...",ts2,16),l2=ts2>1.3?typed(">> SIMULATION ARMED",ts2-1.3,16):"",blink=Math.floor(gm.anim*3)%2===0?"_":" ";
+      c.save();c.textAlign="left";if(c.letterSpacing!==undefined)c.letterSpacing="3px";
+      c.fillStyle="rgba(8,6,4,.6)";c.fillRect(W/2-190,H/2-52,380,84);c.fillStyle="#f2c230";c.fillRect(W/2-190,H/2-52,4,84);
+      c.font="700 28px 'Barlow Condensed',sans-serif";c.fillStyle="#d9d2bd";c.shadowBlur=0;
+      c.fillText(l1+(l2?"":blink),W/2-172,H/2-14);
+      if(l2){c.fillStyle="#f2c230";c.fillText(l2+blink,W/2-172,H/2+20)}
+      c.restore()}
   }
   c.restore()}
 function youMark(c,gm){

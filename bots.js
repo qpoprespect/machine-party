@@ -1,8 +1,8 @@
 "use strict";
 /* ---------- server-side bots ----------
-   The hazards of press, belt, laser and sniper are rebuilt here from mini.seed with the same
-   generator the client uses (public/index.html: MODES.press / belt / laser / sniper), so bots
-   react to the real slams, crates, beams and sight lines. Each bot has a skill value `sk`
+   The hazards of press, belt and laser are rebuilt here from mini.seed with the same
+   generator the client uses (public/index.html: MODES.press / belt / laser), so bots
+   react to the real slams, crates and beams. Each bot has a skill value `sk`
    in [0,1] that sets reaction time, lookahead and how often it blunders.
    All deaths go through deps.killPlayer with the client's cause strings. */
 
@@ -12,7 +12,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 
 module.exports = function makeBots(deps) {
-  const { killPlayer, broadcast, checkEnd, declareWin, now, rnd, mulberry, CHUG_GOAL, GAMES, genDark, darkSafe, DARK_BULBS, snl } = deps;
+  const { killPlayer, broadcast, checkEnd, declareWin, now, rnd, mulberry, CHUG_GOAL, GAMES, genDark, darkSafe, DARK_BULBS, snVisible, MLEN, MEXIT, shCx } = deps;
 
   /* ===== hazard schedules (ports of the client generators) ===== */
   const PRESS = { COLS: 8, ROWS: 4, TW: 115, TH: 100.5, SLAM: 0.28 };
@@ -45,8 +45,9 @@ module.exports = function makeBots(deps) {
   const crateX = (c, t) => 990 - (beltD(t) - beltD(c.t0));
 
   const LZ = { HX: 480, HY: 322, HR: 38, LEN: 440, KILL: 17 };
-  const laserTh = t => { t = Math.max(0, t); const T = 100 / 3; return t <= T ? 1.2 * t + .03 * t * t : 1.2 * T + .03 * T * T + 3.2 * (t - T); };
-  function laserBeams(t) { const a = laserTh(t), o = [{ a, f: 1 }, { a: a + Math.PI, f: 1 }]; if (t > 18) o.push({ a: a + Math.PI / 2, f: clampN((t - 18) / 1.6, 0, 1) }); return o; }
+  /* keep in step with MODES.laser: beam 1 grows out of the hub at 4s, beam 2 at 14s, both keep speeding up */
+  const laserTh = t => { t = Math.max(0, t); return .9 * t + .05 * t * t; };
+  function laserBeams(t) { const a = laserTh(Math.max(0, t - 4)), o = []; if (t >= 4) o.push({ a, f: clampN((t - 4) / 3, 0, 1) }); if (t >= 14) o.push({ a: a + Math.PI, f: clampN((t - 14) / 3, 0, 1) }); return o; }
   function segDist(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, u = clampN(((px - ax) * dx + (py - ay) * dy) / l, 0, 1); return Math.hypot(px - (ax + u * dx), py - (ay + u * dy)); }
   /* would a grounded player standing at (x,y) be hit at time t? (client tests the body at y-8) */
   function laserHits(t, x, y) {
@@ -60,8 +61,7 @@ module.exports = function makeBots(deps) {
   /* jumping is safe while 0.04 < jumpT <= 0.46 (jumpT counts down from 0.5) */
   const JUMP = 0.5, JUMP_CD = 0.28, SAFE_A = 0.04, SAFE_B = 0.46;
 
-  /* Sniper Alley layout comes from public/js/shared/sniperlay.js (loaded by server.js before any match) */
-  const SNX = () => snl().SN;
+
   /* segment vs axis-aligned rect (Liang-Barsky); pad grows the rect */
   function segHitsRect(x1, y1, x2, y2, o, pad) {
     pad = pad || 0;
@@ -75,24 +75,12 @@ module.exports = function makeBots(deps) {
     }
     return t0;
   }
-  /* can the tower see this runner? (3D line of sight, crouching counts) */
-  const visible = (obs, x, y, crouch) => snl().seen(obs, x, y, crouch);
 
   function hazards(mini) {
     if (mini.botHz) return mini.botHz;
     const hz = {};
     if (mini.g === "press") hz.waves = pressWaves(mini.seed, mini.dur);
     if (mini.g === "belt") hz.crates = beltCrates(mini.seed, mini.dur);
-    if (mini.g === "sniper") {
-      const SN = SNX();
-      hz.obs = snl().genObs(mulberry(mini.seed));
-      /* a hiding spot just west of each obstacle, on the line from the tower through it; low cover needs a crouch */
-      hz.covers = hz.obs.map(o => {
-        const cx = o.x - 16, ocx = o.x + o.w / 2, ocy = o.y + o.h / 2;
-        const yb = clampN(SN.TY + (ocy - SN.TY) * (SN.TX - cx) / (SN.TX - ocx), o.y + 5, o.y + o.h - 5);
-        return { o, x: cx, y: clampN(yb + 8, SN.Y0 + 4, SN.Y1 - 4) };
-      }).filter(c => !visible(hz.obs, c.x, c.y, true));
-    }
     return (mini.botHz = hz);
   }
 
@@ -297,114 +285,39 @@ module.exports = function makeBots(deps) {
     a.lx = p.x; a.ly = p.y; a.prevEl = el;
   }
 
-  /* ===== Sniper Alley ===== */
-  function sniperShooter(room, p, a, el, dt) {
-    const mini = room.mini, obs = hazards(mini).obs, t = now();
-    if (a.slew == null) { a.slew = 260 + a.sk * 420; a.tgt = -1; a.seen = 0; a.nextShot = mini.startAt + SNX().GRACE * 1000 + 300; a.settle = 0; }
-    const runners = room.players.filter(o => o.alive && !o.out && o.id !== p.id);
-    if (!runners.length) return;
-    let tg = room.players[a.tgt];
-    if (!tg || !tg.alive || tg.out || tg.id === p.id || (!visible(obs, tg.x, tg.y, tg.crouch) && t - a.seen > 900)) {
-      /* go for the visible runner nearest the door, else watch the open ground in front of the door */
-      const vis = runners.filter(o => visible(obs, o.x, o.y, o.crouch)).sort((x, y) => y.x - x.x);
-      tg = vis.length ? (Math.random() < .7 ? vis[0] : vis[rnd(vis.length)]) : null;
-      a.tgt = tg ? tg.id : -1; a.seen = t; a.settle = 0;
-    }
-    const goal = tg ? { x: tg.x, y: tg.y } : { x: SNX().DOOR.x - 420, y: 340 };
-    const d = Math.hypot(goal.x - mini.aim.x, goal.y - mini.aim.y), st = Math.min(d, a.slew * dt);
-    if (d > .5) mini.aim = { x: mini.aim.x + (goal.x - mini.aim.x) / d * st, y: mini.aim.y + (goal.y - mini.aim.y) / d * st };
-    if (!tg) return;
-    const vis = visible(obs, tg.x, tg.y, tg.crouch);
-    if (vis) a.seen = t;
-    if (d < 14) a.settle += dt; else a.settle = 0;
-    /* fire once the dot has settled on a runner in the open (reload is 1.4s, like a human sniper) */
-    if (vis && t >= a.nextShot && t - mini.lastShot > 1000 && a.settle >= .15 + (1 - a.sk) * .35) {
-      a.nextShot = t + 1400 + Math.random() * 900; a.settle = 0;
-      const moving = (mini.botMoved && mini.botMoved[tg.id]) > 2; /* px moved last tick */
-      /* harder at range: full odds inside ~25 m of the nest, about half at the far end of the alley */
-      const far = clampN((SNX().TX - tg.x - 1000) / 1800, 0, 1);
-      const acc = (.5 + .4 * a.sk) * (moving ? .7 : 1) * (1 - .5 * far);
-      const hit = Math.random() < acc;
-      const sx = hit ? tg.x : tg.x + rand(18, 40) * (Math.random() < .5 ? -1 : 1), sy = hit ? tg.y : tg.y + rand(-30, 30);
-      mini.lastShot = t;
-      broadcast(room, { t: "ev", k: "shot", x: Math.round(sx), y: Math.round(sy) });
-      if (hit) killPlayer(room, tg, "shot");
-    }
-  }
-  function sniperRunner(room, p, a, el, dt) {
-    const mini = room.mini, hz = hazards(mini), t = now();
-    if (a.cov === undefined) { a.cov = null; a.wait = 0; a.stuck = 0; a.lx = p.x; a.ly = p.y; a.speed = SNX().RUN * (.8 + .2 * a.sk); }
-    const SN = SNX();
-    const atCover = a.cov && Math.hypot(p.x - a.cov.x, p.y - a.cov.y) < 10;
-    const late = el > mini.dur - 12 - a.sk * 4;
-    const pickNext = () => {
-      const ahead = hz.covers.filter(c => c.x > p.x + 35 && c.x - p.x < 420 && c !== a.cov)
-        .map(c => ({ c, s: Math.hypot(c.x - p.x, c.y - p.y) + Math.abs(c.y - p.y) * .4 }))
-        .sort((x, y) => x.s - y.s);
-      a.cov = ahead.length ? ahead[Math.random() < .3 && ahead.length > 1 ? 1 : 0].c : { x: SN.DOOR.x + 12, y: 340, door: true };
-    };
-    if (!a.cov) pickNext();
-    else if (atCover) {
-      if (a.arrived !== a.cov) { a.arrived = a.cov; a.wait = t + (late ? 100 : 400 + (1 - a.sk) * 600 + Math.random() * 1400); }
-      else if (t >= a.wait) {
-        /* leave cover? smart bots break right after a shot or while the dot is elsewhere */
-        const aimFar = Math.hypot(mini.aim.x - p.x, mini.aim.y - p.y) > 140, justShot = t - mini.lastShot < 700;
-        if (late || (a.sk > .4 ? (justShot || aimFar) : Math.random() < .5)) pickNext();
-        else a.wait = t + 150 + Math.random() * 350;
-      }
-    }
-    /* route around obstacles: head for a corner of the first one in the way */
-    const tgt = a.cov;
-    if (tgt && !atCover) {
-      /* keep the current corner waypoint until it is reached, so two equal detours cannot make us dither */
-      if (a.wp && (a.wp.to !== tgt || Math.hypot(a.wp.x - p.x, a.wp.y - p.y) < 6)) a.wp = null;
-      let gx = tgt.x, gy = tgt.y;
-      if (a.wp) { gx = a.wp.x; gy = a.wp.y; }
-      else {
-        let first = null, ft = 2;
-        for (const o of hz.obs) { const u = segHitsRect(p.x, p.y - 8, gx, gy - 8, o, 13); if (u >= 0 && u < ft) { ft = u; first = o; } }
-        if (first) {
-          const m = 20, cs = [[first.x - m, first.y - m], [first.x + first.w + m, first.y - m], [first.x - m, first.y + first.h + m], [first.x + first.w + m, first.y + first.h + m]];
-          let best = null, bs = Infinity;
-          for (const c of cs) { /* c is a body point; feet are 8px lower */
-            if (c[1] + 8 < SN.Y0 || c[1] + 8 > SN.Y1) continue;
-            if (Math.hypot(c[0] - p.x, c[1] - (p.y - 8)) < 10 || segHitsRect(p.x, p.y - 8, c[0], c[1], first, 12) >= 0) continue;
-            const sc = Math.hypot(c[0] - p.x, c[1] - (p.y - 8)) + Math.hypot(gx - c[0], gy - 8 - c[1]);
-            if (sc < bs) { bs = sc; best = c; }
-          }
-          if (best) { a.wp = { to: tgt, x: best[0], y: best[1] + 8 }; gx = a.wp.x; gy = a.wp.y; }
-        }
-      }
-      botGo(p, gx, gy, a.speed, dt);
-    }
-    separate(room, p);
-    for (const o of hz.obs) collideRect(p, o.x, o.y, o.w, o.h, 13);
-    bound(p, { x0: SN.X0, x1: SN.X1, y0: SN.Y0, y1: SN.Y1 });
-    /* crouch while waiting behind cover, stand up to run */
-    p.crouch = !!atCover;
-    /* unstick: if we barely moved while travelling, sidestep */
-    if (tgt && !atCover && Math.hypot(p.x - a.lx, p.y - a.ly) < 1) { if ((a.stuck += dt) > .5) { a.stuck = 0; p.y = clampN(p.y + (Math.random() < .5 ? -24 : 24), SN.Y0, SN.Y1); } } else a.stuck = 0;
-    a.lx = p.x; a.ly = p.y;
-    if (p.x >= SN.DOOR.x && p.y >= SN.DOOR.y0 && p.y <= SN.DOOR.y1) { p.out = true; broadcast(room, { t: "ev", k: "escaped", id: p.id }); checkEnd(room); }
-  }
-
   /* ===== tick ===== */
   function botTick(room, dt) {
     const mini = room.mini, t = now();
     if (t < mini.startAt || mini.over) return;
     const el = (t - mini.startAt) / 1000;
-    if (mini.g === "sniper") {
-      /* how far everyone moved since last tick, so the bot sniper can tell who is running */
-      const last = mini.botLast || {}; mini.botMoved = {}; mini.botLast = {};
-      room.players.forEach(o => { const l = last[o.id]; mini.botMoved[o.id] = l ? Math.hypot(o.x - l.x, o.y - l.y) : 0; mini.botLast[o.id] = { x: o.x, y: o.y }; });
-    }
     for (const p of room.players) {
       if (!p.bot || !p.alive || p.out) continue;
       const a = p.ai;
       if (mini.g === "press") pressBot(room, p, a, el, dt);
       else if (mini.g === "belt") beltBot(room, p, a, el, dt);
       else if (mini.g === "laser") laserBot(room, p, a, el, dt);
-      else if (mini.g === "sniper") { if (p.id === mini.sniper) sniperShooter(room, p, a, el, dt); else sniperRunner(room, p, a, el, dt); }
+      else if (mini.g === "sniper") {
+        if (p.id === mini.sniper) {
+          if (t >= a.nextShot) {
+            a.nextShot = t + 1800 + Math.random() * 1800;
+            const tg = room.players.filter(o => o.alive && !o.out && o.id !== p.id && snVisible(mini.obs, o));
+            if (tg.length) {
+              const o = tg[rnd(tg.length)];
+              mini.aim = { x: o.x, y: o.y }; mini.lastShot = t;
+              broadcast(room, { t: "ev", k: "shot", x: Math.round(o.x), y: Math.round(o.y) });
+              if (Math.random() < 0.12) killPlayer(room, o, "shot");
+            }
+          }
+        } else {
+          if (t >= a.retarget) { a.retarget = t + 700 + Math.random() * 1400; a.pause = Math.random() < 0.35; a.ty = clampN(p.y + (Math.random() - 0.5) * 120, 240, 440); }
+          if (!a.pause) botGo(p, 940, a.ty, 95, dt);
+          if (p.x > 860) { p.out = true; broadcast(room, { t: "ev", k: "escaped", id: p.id }); checkEnd(room); }
+        }
+      } else if (mini.g === "shower") {
+        const sh = mini.sh || { c: 0, stage: 0 };
+        if (a.shc !== sh.c) { a.shc = sh.c; a.sx = shCx(rnd(5)) + (Math.random() - 0.5) * 70; a.sy = 160 + Math.random() * 100; a.jit = Math.random() * 2; }
+        if (sh.stage === 0) botGo(p, a.sx, a.sy, 120, dt);
+      }
       else if (mini.g === "barrel") {
         const others = room.players.filter(o => o !== p && o.alive);
         if (!others.length) continue;
@@ -421,14 +334,16 @@ module.exports = function makeBots(deps) {
         botGo(p, clampN(tx, 230, 730), clampN(ty, 190, 460), h === p ? 120 : 125, dt);
       } else if (mini.g === "mines") {
         let vx = 1, vy = (a.ty2 - p.y) / 200;
-        if (!a.sloppy) for (const m of mini.mines) {
+        const reach = a.sloppy ? 42 : 100;
+        for (const m of mini.mines) {
           if (m.boom) continue;
           const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
-          if (d < 52 && m.x > p.x - 20) { vx += dx / (d || 1) * 1.5; vy += (dy === 0 ? 1 : dy / d) * 2.4; }
+          if (d < reach && m.x > p.x - 30) { const w = 1 - d / reach; vx += dx / (d || 1) * 1.2 * w; vy += (dy === 0 ? 1 : dy / d) * 3.2 * w; }
         }
-        if (p.x > 900) vx = -0.2;
-        const n = Math.hypot(vx, vy) || 1, sp = p.stage ? 38 : 78;
-        p.x = clampN(p.x + vx / n * sp * dt, 40, 940); p.y = clampN(p.y + vy / n * sp * dt, 110, 520);
+        vx = Math.max(vx, 0.25);
+        if (p.x >= MEXIT) { p.out = true; broadcast(room, { t: "ev", k: "escaped", id: p.id }); checkEnd(room); continue; }
+        const n = Math.hypot(vx, vy) || 1, sp = p.stage ? 56 : 105;
+        p.x = clampN(p.x + vx / n * sp * dt, 40, MLEN - 120); p.y = clampN(p.y + vy / n * sp * dt, 110, 520);
         p.face = vx < 0 ? -1 : 1;
       } else if (mini.g === "chug") {
         if (mini.won >= 0) continue;
@@ -463,5 +378,5 @@ module.exports = function makeBots(deps) {
   }
 
   /* _test: hazard helpers for offline checks of bot deaths against the schedules */
-  return { botInit, botGo, botTick, _test: { pressWaves, beltCrates, crateX, laserBeams, laserHits, visible } };
+  return { botInit, botGo, botTick, _test: { pressWaves, beltCrates, crateX, laserBeams, laserHits } };
 };

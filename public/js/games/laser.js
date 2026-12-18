@@ -6,8 +6,12 @@ import {L,B,bx,cyl} from "../gl.js";
 import {MODES} from "../modes.js";
 MODES.laser=function(gm){
   var HX=480,HY=322,HR=38,LEN=440;
-  function th(t){t=Math.max(0,t);return t<=100/3?1.2*t+.03*t*t:1.2*(100/3)+.03*(100/3)*(100/3)+3.2*(t-100/3)}
-  function beams(t){var a=th(t),o=[{a:a,f:1},{a:a+Math.PI,f:1}];if(t>18)o.push({a:a+Math.PI/2,f:clamp((t-18)/1.6,0,1)});return o}
+  function th(t){t=Math.max(0,t);return .9*t+.05*t*t} /* keeps speeding up: angular speed .9 + .1t rad/s */
+  /* everyone runs free at the start; beam 1 grows out of the hub at 4s and beam 2 at 14s, then both spin faster and faster */
+  function beams(t){var a=th(Math.max(0,t-4)),o=[];
+    if(t>=4)o.push({a:a,f:clamp((t-4)/3,0,1)});
+    if(t>=14)o.push({a:a+Math.PI,f:clamp((t-14)/3,0,1)});
+    return o}
   function segDist(px,py,ax,ay,bx_,by){var dx=bx_-ax,dy=by-ay,l=dx*dx+dy*dy,u=clamp(((px-ax)*dx+(py-ay)*dy)/l,0,1);return Math.hypot(px-(ax+u*dx),py-(ay+u*dy))}
   var arms=[],lamp;
   return{
@@ -33,16 +37,16 @@ MODES.laser=function(gm){
       if(m.jumpT>0){m.jumpT-=dt;if(m.jumpT<=0){m.jumpT=0;m.jumpCd=.28}}else if(m.jumpCd>0)m.jumpCd-=dt;
       gm.move(dt,172);
       var dx=me.x-HX,dy=me.y-8-HY,d=Math.hypot(dx,dy);if(d<HR+12){me.x=HX+dx/d*(HR+12);me.y=HY+8+dy/d*(HR+12)}
-      if(m.jumpT<=0.04||m.jumpT>.46){
-        beams(t).forEach(function(b){if(b.f<1)return;
-          var ax=HX+Math.cos(b.a)*HR,ay=HY+Math.sin(b.a)*HR,bx_=HX+Math.cos(b.a)*LEN,by=HY+Math.sin(b.a)*LEN;
-          if(segDist(me.x,me.y-8,ax,ay,bx_,by)<17)gm.die("laser")});
-      }
+      var airborne=!(m.jumpT<=0.04||m.jumpT>.46);
+      beams(t).forEach(function(b){if(b.f<.08||(airborne&&!b.tall))return;
+        var rl=HR+(LEN-HR)*b.f,ax=HX+Math.cos(b.a)*HR,ay=HY+Math.sin(b.a)*HR,bx_=HX+Math.cos(b.a)*rl,by=HY+Math.sin(b.a)*rl;
+        if(segDist(me.x,me.y-8,ax,ay,bx_,by)<17)gm.die("laser")});
     },
     render:function(t){
       var bs=beams(Math.max(0,t));
       arms.forEach(function(a,i){var b=bs[i];if(!b){a.g.visible=false;return}a.g.visible=true;a.g.rotation.y=-b.a;
-        var o=b.f<1?(.25+.35*Math.abs(Math.sin(t*12))):1;a.mats[0].opacity=.35*o;a.mats[1].opacity=o;a.mats[2].opacity=o});
+        a.g.scale.set(Math.max(.02,b.f),b.tall?3.4:1,b.tall?2.2:1);
+        a.mats[0].opacity=.35;a.mats[1].opacity=1;a.mats[2].opacity=1});
       lamp.material.color.setHex(Math.sin(gm.anim*9)>0?0xff4a40:0x7a1a16);
     }
   };

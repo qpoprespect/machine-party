@@ -117,6 +117,8 @@ export var SFX={
   leave:function(){tone(180,.3,"triangle",.05,90)},
   achv:function(){[659,830,988,1319].forEach(function(f,i){tone(f,.9,"sine",.05,null,i*.09);tone(f*2.01,.6,"sine",.012,null,i*.09)})},
   thud:function(){noise(.18,.2,200,"lowpass");tone(70,.2,"sine",.2,35)},
+  shower:function(){noise(2.8,.07,3200,"highpass",.6,800);noise(2.8,.05,1800,"bandpass",.8,400)},
+  sting:function(){tone(70,1.4,"sawtooth",.06,40);tone(74,1.4,"square",.03,42)},
   maim:function(){noise(.28,.2,900,"lowpass",.7,200);tone(120,.2,"sawtooth",.05,50);tone(1100,.5,"sine",.02,700,.05)},
   bolt:function(){tone(1900,.03,"square",.012);noise(.04,.1,2600,"bandpass",2);tone(1200,.03,"square",.012,null,.16);noise(.05,.12,1800,"bandpass",2,null)},
   scope:function(on){noise(.12,.06,on?800:1600,"bandpass",2,on?2000:700)},

@@ -4,7 +4,8 @@ import {W,H,BODY} from "../constants.js";
 import {clamp} from "../helpers.js";
 import {engineSet,spatial,SFX} from "../sound.js";
 import {wx,wz,L,B,bx,cyl} from "../gl.js";
-import {genMinesC} from "../envs.js";
+import {genMinesC,MLEN,MEXIT} from "../envs.js";
+import {tx} from "../net.js";
 import {MODES} from "../modes.js";
 MODES.mines=function(gm){
   var BAND={x0:24,x1:936,y0:124,y1:520},mines=genMinesC(gm.seed),meshes=[],rings=[],fill,tractor,drum,mow,beacon,hl,bl,boomLife=0;
@@ -47,9 +48,9 @@ MODES.mines=function(gm){
       mow=new THREE.Mesh(new THREE.PlaneGeometry(1,10.8),new THREE.MeshBasicMaterial({color:0x17110c,transparent:true,opacity:.85,depthWrite:false}));mow.rotation.x=-Math.PI/2;mow.position.y=.03;scene.add(mow);
     },
     update:function(dt,t){
-      var me=gm.self,k=Math.floor(t/2);
-      if(k!==lastK){lastK=k;pingId++;pingAt=gm.anim;pingX=me.x;pingY=me.y;SFX.ping()}
+      var me=gm.self;
       gm.move(dt,(me.stage|0)>=1?66:172,BAND);
+      if(!me.out&&me.alive&&me.x>=MEXIT){me.out=true;tx({t:"escape"});SFX.ok()}
       var prox=clamp(1-(me.x-trX(t))/320,0,1);gm.shake=Math.max(gm.shake,prox*3);
       engineSet(gm.phase==="play"&&t>=0,.05+.32*clamp(1-Math.max(0,me.x-trX(t))/650,0,1),1);
     },
@@ -90,15 +91,15 @@ MODES.mines=function(gm){
     },
     hud:function(c,t){
       var me=gm.self,X0=210,X1=750,Y=H-72;
-      function f(px){return X0+clamp(px/960,0,1)*(X1-X0)}
+      function f(px){return X0+clamp(px/MLEN,0,1)*(X1-X0)}
       var fx=trX(t);
       c.fillStyle="rgba(0,0,0,.55)";c.fillRect(X0-6,Y-13,X1-X0+12,26);
       c.fillStyle="#2a2620";c.fillRect(X0,Y-4,X1-X0,8);c.fillStyle="#8a3a16";c.fillRect(X0,Y-4,Math.max(0,f(fx)-X0),8);
       c.fillStyle="#ff6a30";c.fillRect(f(fx)-3,Y-10,6,20);
       Object.keys(gm.P).forEach(function(k){var p=gm.P[k];if(!p.alive)return;c.fillStyle=BODY[p.col%BODY.length];c.beginPath();c.arc(f(p.x),Y,p.id===me.id?6:4,0,6.3);c.fill();if(p.id===me.id){c.strokeStyle="#fff";c.lineWidth=2;c.stroke()}});
-      c.font="700 15px 'Barlow Condensed',sans-serif";c.fillStyle="#c9a58a";c.textAlign="right";c.fillText("TRACTOR",X0-12,Y+5);
-      if(gm.phase==="play"&&me.alive){var ph=(t%2)/2;c.strokeStyle="rgba(255,70,60,.25)";c.lineWidth=4;c.beginPath();c.arc(W-52,H-96,16,0,6.3);c.stroke();c.strokeStyle="#ff463c";c.beginPath();c.arc(W-52,H-96,16,-1.5708,-1.5708+6.2832*ph);c.stroke();c.textAlign="center";c.font="700 14px 'Barlow Condensed',sans-serif";c.fillStyle="#ff8a80";c.fillText("SONAR",W-52,H-68)}
-      if(me.alive&&(me.stage|0)>=1&&gm.phase==="play"){c.textAlign="center";c.font="26px 'Black Ops One',Impact,sans-serif";c.fillStyle="#ff5a4a";c.strokeStyle="#000";c.lineWidth=5;var tx_="NO LEGS. ONE MORE HIT AND YOU'RE DONE.";c.strokeText(tx_,W/2,H-100);c.fillText(tx_,W/2,H-100)}
+      c.font="700 15px 'Barlow Condensed',sans-serif";c.fillStyle="#c9a58a";c.textAlign="right";
+      if(gm.phase==="play"&&me.alive){var ph=clamp((gm.anim-pingAt)/1.6,0,1);c.strokeStyle="rgba(255,70,60,.25)";c.lineWidth=4;c.beginPath();c.arc(W-52,H-96,16,0,6.3);c.stroke();c.strokeStyle="#ff463c";c.beginPath();c.arc(W-52,H-96,16,-1.5708,-1.5708+6.2832*ph);c.stroke();c.textAlign="center";c.font="700 14px 'Barlow Condensed',sans-serif";c.fillStyle="#ff8a80";c.fillText("SPACE",W-52,H-68)}
+      if(me.alive&&(me.stage|0)>=1&&gm.phase==="play"){c.textAlign="center";c.font="26px 'Black Ops One',Impact,sans-serif";c.fillStyle="#ff5a4a";c.strokeStyle="#000";c.lineWidth=5;var tx_="NO LEGS. ONE MORE HIT AND YOU'RE DONE.";}
     }
   };
 };

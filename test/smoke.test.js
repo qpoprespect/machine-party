@@ -63,7 +63,7 @@ function connect() {
 before(async () => {
   port = await freePort();
   server = spawn(process.execPath, [path.join(__dirname, "..", "server.js")], {
-    env: Object.assign({}, process.env, { PORT: String(port), MP_ORDER: "chug,sort" }),
+    env: Object.assign({}, process.env, { PORT: String(port), MP_ORDER: "chug,sort", MP_ROUNDS: "1" }),
     stdio: ["ignore", "pipe", "pipe"]
   });
   let log = "";

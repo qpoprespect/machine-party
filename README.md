@@ -4,11 +4,11 @@ Multiplayer 3D back-alley death games where survival is optional (2 to 5 players
 
 No friends online? Pick "Play alone with bots" on the start screen, or use Add bot / Remove bot in the lobby (the host can add bots up to the 5-player cap).
 
-Nine games, shuffled each match: Press Panic, Shredder Belt, Spin Cycle, Hot Barrel, Sniper Alley, Dead Ground, Chug Off, Sort-O-Matic, Last Bulb.
+Ten games. A match is 5 random games, 3 rounds of each: Press Panic, Shredder Belt, Spin Cycle, Hot Barrel, Sniper Trench, Dead Ground, Chug Off, Sort-O-Matic, Last Bulb, Shower Time. Points per round: 50 for every player you outlast, last place gets nothing.
 Last Bulb: twelve bare bulbs over the alley. The doomed ones flicker, then the lights go out; anyone not standing in a pool under a surviving bulb is taken by something in the dark. Fewer bulbs survive each blackout. SPACE shoves.
 Chug Off: mash SPACE to chug a beer; the winner gets a bottle smashed over their head by everyone else (and dies).
 Dead Ground: a minefield with a sonar ping every 2s and a shredder tractor creeping east. One hit (mine, blast next to you, or tractor) takes your legs and you crawl; two kills you.
-Sniper Alley: one player is a first-person sniper in a nest over the exit door (mouse to look, click to shoot, right-click or Z to scope; the rifle is locked for the first 4 seconds). Everyone else runs a 56 m sunken trench toward that door (sloped grassy banks, a fence on each rim, floodlights, concrete arches across it), seen from a high three-quarter camera like Dead Ground; arches between you and the camera turn see-through. Posts, blocks and walls always hide you; low junk only hides you while you crouch (hold C or CTRL, or tap ACT on touch). Shot players spectate until the next game. The layout lives in `public/js/shared/sniperlay.js`, which the browser, the bots and the server anti-cheat all load, so they always agree on the cover.
+Sniper Trench: a prison break up a very long trench full of tall cover. One player is a first-person sniper in the tower at the far end (mouse to look, click to shoot, right-click or Z to scope); everyone else runs for the gate under it, seen from a high three-quarter chase camera behind them. The server rebuilds the cover from the seed and only lets a shot kill a runner the tower can actually see. Shower Time: five shower stalls; stand in one when the water comes on, and hope the giant picks a different one.
 
 Rounds run 60 to 120 seconds (Chug Off stays short, since it ends when someone finishes). Dead Ground's tractor is slowed to fit its longer round.
 Before each game a briefing terminal explains the rules; it waits until every player has pressed READY (click it, or SPACE/Enter; bots are always ready). After 60s it starts anyway so one AFK player cannot stall the match.
@@ -51,6 +51,6 @@ Plain ES modules served as-is (no build step). `public/index.html` holds only th
 | `public/js/game.js` | `makeGame`: the per-game object (players, snapshots, deaths, particles, movement, 3D draw) |
 | `public/js/hud.js` | Scoreboard, timer, briefing terminal intro, YOU marker, results overlay, vignette |
 | `public/js/modes.js` | `MODES` registry the mini-games add themselves to |
-| `public/js/games/<key>.js` | One mini-game each: `press`, `belt`, `laser`, `barrel`, `sniper`, `mines`, `chug`, `sort`, `dark` (Last Bulb) |
+| `public/js/games/<key>.js` | One mini-game each: `press`, `belt`, `laser`, `barrel`, `sniper`, `shower`, `mines`, `chug`, `sort`, `dark` (Last Bulb) |
 
 An imported binding is read-only, so a value that several modules reassign lives on `st` in `state.js` (for example `st.G` is the running game). To add a mini-game, create `public/js/games/<key>.js` that sets `MODES.<key>`, and import it in `main.js`.

@@ -31,6 +31,7 @@ export function buildHat(k){
 }
 function numTex(n){return tex("num"+n,48,32,function(c,w,h){c.clearRect(0,0,w,h);c.fillStyle="#e8e2cc";c.font="bold 26px Impact,sans-serif";c.textAlign="center";c.fillText(("00"+n).slice(-3),w/2,h-6)})}
 /* ---- PSX janitor model (skinned, driven by the same proxy rig as the old characters) ---- */
+var HATCOVER=[0,1,2,3,4,5,6,7,8,9,10]; /* hats that sit over the whole scalp: the hair is hidden under them */
 export var JAN=null,JANTEX={},HAIRC=[0x17120e,0x4a2e1c,0xc9a45a,0x9a3a1a,0xb4b4b0,0xf0f0ea],SKINC=[0xffffff,0xe6bd96,0xa8794f,0x6a4a34];
 export var HAIRN=["Black","Brown","Blonde","Ginger","Grey","White"],SKINN=["Pale","Tan","Brown","Dark"];
 export var JANP=new GLTFLoader().loadAsync("/models/PSX_Janitor.glb").then(function(g){JAN={scene:g.scene};g.scene.traverse(function(o){if(o.isMesh&&o.material&&o.material.name==="PSX_Janitor_Coverall")JAN.cover=o.material.map.image})}).catch(function(e){console.warn("model failed",e)});
@@ -50,7 +51,7 @@ function buildJan(col,hat,num,bio){
     var n=new THREE.MeshLambertMaterial({map:map,side:m.side});
     if(nm.indexOf("Coverall")>=0)n.map=janTex(col%BODY.length);
     else if(nm.indexOf("Skin")>=0){n.color.setHex(SKINC[skinI]);n.emissive.setHex(0x2a1c14)}
-    else if(nm.indexOf("Hair")>=0||nm.indexOf("Brows")>=0){n.color.setHex(HAIRC[hairI]);n.alphaTest=.4}
+    else if(nm.indexOf("Hair")>=0||nm.indexOf("Brows")>=0){n.color.setHex(HAIRC[hairI]);n.alphaTest=.4;if(nm.indexOf("Hair")>=0&&HATCOVER.indexOf(hat|0)>=0)o.visible=false}
     if(m.transparent)n.alphaTest=.4;
     o.material=n;o.castShadow=true;o.frustumCulled=false;if(!first)first=o});
   var B={},rest={};mg.traverse(function(o){if(o.isBone){var k=o.name.replace(/^mixamorig:?/,"");B[k]=o}});
@@ -124,7 +125,7 @@ function buildJan(col,hat,num,bio){
     setB("Head",qc.setFromAxisAngle(ax,.15+(w.pose?w.pose.m*.22:0)).clone());
     B.Hips.updateMatrixWorld(true);
     var hq=relQ(B.Head,mg),hp=new THREE.Vector3().setFromMatrixPosition(B.Head.matrixWorld);bob.worldToLocal(hp);
-    if(w.hat){w.hat.position.copy(hp).add(new THREE.Vector3(0,.13,.01).applyQuaternion(hq));w.hat.quaternion.copy(hq)}
+    if(w.hat){w.hat.position.copy(hp).add(new THREE.Vector3(0,.12,.01).applyQuaternion(hq));w.hat.quaternion.copy(hq)}
     measure();
     if(w.cig&&skin){
       /* pinched between the (visible) index and middle fingers, lying across the knuckles, lit end out past the index */
@@ -135,7 +136,7 @@ function buildJan(col,hat,num,bio){
   if(first)first.onBeforeRender=function(r){var f=r.info.render.frame;if(w._fr===f)return;w._fr=f;sync()};
   w.attachCig=function(c){root.add(c);w.cig=c};
   if(num){var np=new THREE.Mesh(new THREE.PlaneGeometry(.3,.2),new THREE.MeshBasicMaterial({map:numTex(num),transparent:true,alphaTest:.3,color:0xb8b098}));np.position.set(0,1.3,-.17);np.rotation.y=Math.PI;bob.add(np)}
-  var hd=buildHat(hat);hd.scale.setScalar(.5);bob.add(hd);w.hat=hd;w.prop=hd.userData.prop||null;
+  var hd=buildHat(hat);hd.scale.setScalar(.4);bob.add(hd);w.hat=hd;w.prop=hd.userData.prop||null;
   sync();
   return w}
 export function buildWorker(col,hat,num,bio){if(JAN)return buildJan(col,hat,num,bio);return buildWorkerProc(col,hat,num)}

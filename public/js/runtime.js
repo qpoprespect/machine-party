@@ -17,6 +17,7 @@ SFX.gulp=function(){noise(.1,.08,900,"bandpass",1.2,500);tone(150+Math.random()*
 SFX.glass=function(){noise(.5,.2,6500,"highpass");noise(.15,.14,300,"lowpass");tone(2400,.2,"triangle",.03,1300)};
 SFX.ping=function(){tone(1100,.6,"sine",.03,500);tone(550,.5,"sine",.018,300)};
 export var CAPTION={
+  shower:["{n} should have picked a different shower.","{n} got a very final rinse.","{n} will not need a towel."],
   squish:["{n} was pressed into a nice flat shape.","{n} is now a floor tile.","{n} got laminated.","{n} has been compacted."],
   shred:["{n} was processed.","{n} went in the shredder, no returns.","{n} is now confetti."],
   laser:["{n} met the spinny thing.","{n} was sliced for lunch.","{n} got a fresh haircut. All of it."],

@@ -19,6 +19,7 @@ import "./games/press.js";
 import "./games/belt.js";
 import "./games/laser.js";
 import "./games/barrel.js";
+import "./games/shower.js";
 import "./games/sniper.js";
 import "./games/mines.js";
 import "./games/chug.js";

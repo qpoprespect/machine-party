@@ -15,7 +15,7 @@ MODES.chug=function(gm){
     cyl(.15,.15,.55,8,glass,0,-.5,0,g);cyl(.06,.15,.14,8,glass,0,-.16,0,g);cyl(.05,.06,.14,8,glass,0,-.05,0,g);cyl(.065,.065,.04,8,L(0xd9d2bd),0,.03,0,g);
     bx(.31,.2,.02,B(0xe8d9a0),0,-.5,.152,g);
     var liq=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,1,8),new THREE.MeshBasicMaterial({color:0xe8a020}));liq.position.y=-.55;g.add(liq);
-    g.userData.liq=liq;scene.add(g);return g}
+    g.userData.liq=liq;g.scale.setScalar(.5);scene.add(g);return g}
   return{
     action:function(){if(won>=0)return;tx({t:"chug"});local++;SFX.gulp()},
     build:function(scene){
@@ -72,8 +72,8 @@ MODES.chug=function(gm){
         c.textAlign="center";
         if(won<0){var f2=clamp(Math.max(cnt(me.id),local)/GOAL,0,1);
           c.fillStyle="rgba(0,0,0,.6)";c.fillRect(W/2-210,H-92,420,30);c.fillStyle="#e8a020";c.fillRect(W/2-206,H-88,412*f2,22);
-          c.font="34px 'Black Ops One',Impact,sans-serif";c.fillStyle="#f2c230";c.strokeStyle="#000";c.lineWidth=6;var tt=Math.floor(t*3)%2?"MASH SPACE!":"MASH SPACE!!";c.strokeText(tt,W/2,H-102);c.fillText(tt,W/2,H-102)}
-        else if(gm.P[won]){c.font="30px 'Black Ops One',Impact,sans-serif";c.fillStyle="#ff5a4a";c.strokeStyle="#000";c.lineWidth=6;var tx2=gm.P[won].name.toUpperCase()+" WINS. ENJOY IT.";c.strokeText(tx2,W/2,H-70);c.fillText(tx2,W/2,H-70)}
+          c.font="34px 'Black Ops One',Impact,sans-serif";c.fillStyle="#f2c230";c.strokeStyle="#000";c.lineWidth=6;var tt=Math.floor(t*3)%2?"MASH SPACE!":"MASH SPACE!!";}
+        else if(gm.P[won]){c.font="30px 'Black Ops One',Impact,sans-serif";c.fillStyle="#ff5a4a";c.strokeStyle="#000";c.lineWidth=6;var tx2=gm.P[won].name.toUpperCase()+" WINS. ENJOY IT.";}
       }
     }
   };
