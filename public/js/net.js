@@ -43,6 +43,8 @@ function onMsg(m){
     else if(S.view==="home"&&st.session){S.view="wait";render()}
     break;
   case "mini":startMini(m);break;
+  case "ready":if(st.G)st.G.onReady(m.ids);break;
+  case "go":if(st.G)st.G.onGo(m);break;
   case "snap":if(st.G)st.G.onSnap(m);break;
   case "died":if(st.G)st.G.onDied(m);break;
   case "ev":if(st.G)st.G.onEv(m);break;

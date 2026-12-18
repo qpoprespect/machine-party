@@ -1,5 +1,6 @@
 /* ================= state ================= */
 /* mutable values that several modules reassign live here: an imported binding is read-only */
+import {SFX} from "./sound.js";
 export const st={muted:false,G:null,session:null};
 export var S={view:"home",room:null,me:-1,name:"",err:"",pending:null,offset:0,final:null};
 try{sessionStorage.removeItem("mp-session")}catch(e){} /* a fresh page load always starts at the menu; reconnects within a visit still rejoin */
@@ -29,6 +30,8 @@ saveNow();S.hat=SAVE.hat;S.col=SAVE.col;S.bio=SAVE.bio;
 export function award(id){
   if(SAVE.got[id])return;var a=ACH.filter(function(x){return x.id===id})[0];if(!a)return;
   SAVE.got[id]=true;SAVE.pend.push(id);saveNow();
+  /* say it in the game right away; the full list still shows on the final screen */
+  if(st.G&&!st.G.dead){(st.G.achv=st.G.achv||[]).push({name:a.name,reward:a.hat!=null?HATN[a.hat]+" hat":COLN[a.col]+" colour",life:5});try{SFX.achv()}catch(e){}}
 }
 export function takeUnlocks(){var l=SAVE.pend.map(function(id){var a=ACH.filter(function(x){return x.id===id})[0];return{name:a.name,desc:a.desc,reward:a.hat!=null?HATN[a.hat]+" hat":COLN[a.col]+" colour"}});SAVE.pend=[];saveNow();return l}
 export function bump(stat){SAVE.stats[stat]=(SAVE.stats[stat]|0)+1;saveNow();ACH.forEach(function(a){if(a.of===stat&&SAVE.stats[stat]>=a.n)award(a.id)})}

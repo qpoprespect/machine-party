@@ -137,6 +137,10 @@ test("a full match plays through to final with consistent scores", { timeout: 11
       played.push(mini.g);
       assert.strictEqual(mini.idx, i);
       assert.strictEqual(mini.total, 2);
+      /* the round waits in a briefing until every player presses READY */
+      assert.strictEqual(mini.brief, true);
+      c.send({ t: "ready" });
+      await c.next("go", 10000);
       if (mini.g === "chug") masher = setInterval(() => c.send({ t: "chug" }), 60);
       await c.next("snap", 30000);
       const res = await c.next("results", 60000);

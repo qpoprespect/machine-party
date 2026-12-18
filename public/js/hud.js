@@ -78,7 +78,7 @@ function icon(c,g,x,y){
   else{c.beginPath();c.moveTo(-26,12);c.lineTo(-14,-10);c.lineTo(-2,12);c.closePath();c.stroke();c.strokeRect(6,-8,18,18);c.beginPath();c.arc(-4,30,0,0,0);c.stroke()}
   c.restore()}
 function introDraw(c,gm){
-  var T0=gm.introLen||12.5,ts=gm.t+T0,tT=6.3,tR=3.0;
+  var T0=gm.introLen||12.5,tT=6.3,tR=3.0,ts=gm.briefing?Math.min(gm.anim,tT-.001):gm.t+T0;
   c.save();c.textAlign="left";
   if(ts<tT){
     /* --- briefing terminal --- */
@@ -104,17 +104,17 @@ function introDraw(c,gm){
     c.strokeRect(416,478,44,26);c.strokeRect(462,478,44,26);glowText(c,"◀",428,498,"18px "+PXF,PH,3);glowText(c,"▶",474,498,"18px "+PXF,PH,3);
     /* subjects */
     var ids=Object.keys(gm.P),all=true;
-    ids.forEach(function(k,i){var q=gm.P[k],y=152+i*44,tk=q.id===gm.self.id?4.1:1.3+i*.55+(q.id*37%7)*.08,on=ts>=tk;if(!on)all=false;
-      if(on&&!q._rdy){q._rdy=1;SFX.beep()}
+    ids.forEach(function(k,i){var q=gm.P[k],y=152+i*44,on=gm.isReady(q.id)&&(gm.anim>1+i*.25||q.id===gm.self.id);if(!on)all=false;
       c.lineWidth=3;c.strokeStyle=PH;c.strokeRect(548,y-16,20,20);if(on){c.fillStyle=PH;c.fillRect(552,y-12,12,12)}
       glowText(c,(i+1)+".",592,y+2,"32px "+PXF,PH,6);glowText(c,String(q.total).padStart(4,"0"),640,y+2,"32px "+PXF,PH,6);
       c.save();c.beginPath();c.rect(718,y-26,170,40);c.clip();glowText(c,q.name,722,y+2,"30px "+PXF,q.id===gm.self.id?"#ffffff":PH,6);c.restore()});
-    var rd=all&&ts>4.3,fl=rd&&Math.floor(ts*5)%2===0;
-    if(rd&&!gm._r2){gm._r2=1;SFX.ok()}
-    c.lineWidth=3;c.strokeStyle=PH;if(fl){c.fillStyle="rgba(166,255,166,.22)";c.fillRect(548,384,340,66)}c.strokeRect(548,384,340,66);
-    c.save();if(c.letterSpacing!==undefined)c.letterSpacing="18px";glowText(c,"READY",592,430,"46px "+PXF,PH,12);c.restore();
+    /* READY is a button: it pulses until you press it, then fills while the others catch up */
+    var mine=gm.isReady(gm.self.id),pulse=.12+.14*(.5+.5*Math.sin(gm.anim*6));
+    c.lineWidth=3;c.strokeStyle=PH;c.fillStyle=mine?"rgba(166,255,166,.85)":"rgba(166,255,166,"+pulse+")";c.fillRect(548,384,340,66);c.strokeRect(548,384,340,66);
+    c.save();if(c.letterSpacing!==undefined)c.letterSpacing="18px";glowText(c,"READY",592,430,"46px "+PXF,mine?"#062a08":PH,mine?0:12);c.restore();
+    glowText(c,mine?(all?"ALL SUBJECTS READY":"WAITING FOR OTHER SUBJECTS ..."):"CLICK READY OR PRESS SPACE",548,372,"18px "+PXF,PHD,4);
     c.strokeStyle=PH;c.lineWidth=2;c.beginPath();c.moveTo(548,478);c.lineTo(888,478);c.moveTo(548,468);c.lineTo(548,488);c.moveTo(888,468);c.lineTo(888,488);c.stroke();
-    var pr=clamp(ts/tT,0,1),mx=548+pr*340;c.fillStyle=PH;c.beginPath();c.moveTo(mx-7,452);c.lineTo(mx+7,452);c.lineTo(mx,464);c.closePath();c.fill();
+    var pr=gm.briefing?gm.readyIds.length/Math.max(1,ids.length):1,mx=548+pr*340;c.fillStyle=PH;c.beginPath();c.moveTo(mx-7,452);c.lineTo(mx+7,452);c.lineTo(mx,464);c.closePath();c.fill();
     c.strokeRect(548,498,340,22);c.fillRect(552,502,Math.max(4,pr*332),14);
     c.globalAlpha=1;crtGlass(c,.75);
   }else if(ts<tT+tR){

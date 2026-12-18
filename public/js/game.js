@@ -16,6 +16,12 @@ export function makeGame(m){
   var me=S.me,room=S.room;
   var gm={g:m.g,sniper:m.sniper,title:m.title,rule:m.rule,hint:m.hint,seed:m.seed,startAt:m.startAt,introLen:m.introLen,dur:m.dur,idx:m.idx,total:m.total,phase:"intro",dead:false,
     P:{},parts:[],decals:[],ticker:[],shake:0,flash:0,results:null,barrel:null,lastSend:0,lastCount:99,t:-9,anim:0,dtLast:.016,scene:new THREE.Scene()};
+  /* briefing: the terminal waits until everyone has pressed READY, then the server sends "go" with the start time */
+  gm.briefing=!!m.brief;gm.readyIds=(m.ready||[]).slice();
+  gm.isReady=function(id){return gm.readyIds.indexOf(id)>=0};
+  gm.onReady=function(ids){ids.forEach(function(id){if(!gm.isReady(id)){gm.readyIds.push(id);if(id!==me)SFX.beep()}})};
+  gm.onGo=function(e){gm.startAt=e.startAt;gm.briefing=false;gm.readyIds=Object.keys(gm.P).map(Number)};
+  gm.readyUp=function(){if(!gm.briefing||gm.isReady(me))return;gm.readyIds.push(me);tx({t:"ready"});SFX.ok()};
   gm.syncPlayers=function(){room=S.room;room.players.forEach(function(p){if(gm.P[p.id]){gm.P[p.id].name=p.name;gm.P[p.id].total=p.total}})};
   room.players.forEach(function(p){
     var sp=m.spawns[p.id]||{x:480,y:320};
@@ -115,7 +121,7 @@ export function makeGame(m){
 
   gm.update=function(dt){
     gm.anim+=dt;gm.dtLast=dt;
-    var t=(serverNow()-gm.startAt)/1000;gm.t=t;
+    var t=gm.briefing?-(gm.introLen||12.5):(serverNow()-gm.startAt)/1000;gm.t=t;
     if(gm.phase==="intro"&&t>=0){gm.phase="play";SFX.go()}
     if(gm.phase==="intro"){var c=Math.ceil(-t);if(c<=3&&c>=1&&c!==gm.lastCount){gm.lastCount=c;SFX.count()}}
     if(gm.phase==="play"&&self.alive&&!self.out)gm.M.update(dt,t);
@@ -192,6 +198,11 @@ export function makeGame(m){
     c.drawImage(VIG(),0,0,W,H);
     if(gm.flash>0){c.fillStyle="rgba(255,240,200,"+gm.flash+")";c.fillRect(0,0,W,H)}
     hud(c,gm);
+    /* achievement banner: drawn last so the results table can't cover it */
+    if(gm.achv&&gm.achv.length){var av=gm.achv[0];av.life-=gm.dtLast;if(av.life<=0)gm.achv.shift();else{
+      c.save();c.globalAlpha=Math.min(1,av.life*2,(5-av.life)*4);c.fillStyle="rgba(10,8,4,.88)";c.fillRect(W/2-260,H-150,520,62);c.strokeStyle="#f2c230";c.lineWidth=3;c.strokeRect(W/2-260,H-150,520,62);
+      c.textAlign="center";c.fillStyle="#f2c230";c.font="22px 'Black Ops One',Impact,sans-serif";c.fillText("ACHIEVEMENT: "+av.name.toUpperCase(),W/2,H-124);
+      c.fillStyle="#d9d2bd";c.font="700 18px 'Barlow Condensed',sans-serif";c.fillText("Unlocked the "+av.reward+" - pick it in Customize",W/2,H-100);c.restore()}}
   };
   return gm;
 }
