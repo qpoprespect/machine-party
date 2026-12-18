@@ -636,7 +636,6 @@ function render(){
   var app=$("app");app.textContent="";
   $("stage").classList.add("hide");$("mute").classList.add("hide");$("stick").classList.add("hide");$("tact").classList.add("hide");
   document.body.style.overflow="";
-  if(S.view==="home"&&!S.seen&&/^[A-Za-z]{4}$/.test((location.hash||"").replace("#","")))S.view="intake";
   S.seen=true;
   var f={home:vHome,intake:vIntake,lobby:vLobby,final:vFinal,wait:vWait,custom:vCustom}[S.view]||vHome;
   document.body.classList.toggle("custom",S.view==="custom");
@@ -1375,6 +1374,7 @@ function makeGame(m){
     if(keys.w||keys.ArrowUp)iy-=1;if(keys.s||keys.ArrowDown)iy+=1;
     ix+=touch.x;iy+=touch.y;
     var l=Math.hypot(ix,iy);if(l>1){ix/=l;iy/=l}
+    if(gm.M&&gm.M.rotView){var t0=ix;ix=-iy;iy=t0}
     mine.vx+=(ix*speed-mine.vx)*Math.min(1,dt*13);mine.vy+=(iy*speed-mine.vy)*Math.min(1,dt*13);
     var env=gm.M.env?gm.M.env(gm.t):0;
     self.x+=(mine.vx+mine.kx+env)*dt;self.y+=(mine.vy+mine.ky)*dt;
@@ -1460,7 +1460,7 @@ function makeGame(m){
     if(gm.M.render)gm.M.render(t,dt);
     env.update(gm.anim);
     var sk=gm.shake*.035;
-    if(!(gm.M.camera&&gm.M.camera(cam,gm.anim))){if(cam.fov!==38){cam.fov=38;cam.updateProjectionMatrix()}cam.position.set((Math.random()-.5)*sk,17.5+(Math.random()-.5)*sk,15.2);cam.lookAt(0,0,1.3)}cam.updateMatrixWorld();
+    if(!(gm.M.camera&&gm.M.camera(cam,gm.anim))){if(cam.fov!==38){cam.fov=38;cam.updateProjectionMatrix()}cam.position.set((Math.random()-.5)*sk,19+(Math.random()-.5)*sk,11.2);cam.lookAt(0,0,1.1)}cam.updateMatrixWorld();
     R3.renderer.render(gm.scene,cam);
     /* overlay */
     var c=ctx;c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,W,H);
@@ -1975,7 +1975,10 @@ MODES.mines=function(gm){
   var pingId=0,pingAt=-99,pingX=-9999,pingY=-9999,lastK=-1,acc=0;
   function trX(t){t=Math.max(0,t);return -90+11*t+.17*t*t}
   return{
-    mines:mines,
+    mines:mines,rotView:true,
+    camera:function(cam,t){var me=gm.self,sk=gm.shake*.035,px=wx(me.x);
+      if(cam.fov!==40){cam.fov=40;cam.updateProjectionMatrix()}
+      cam.position.set(px-5.2+(Math.random()-.5)*sk,16.5+(Math.random()-.5)*sk,.15);cam.lookAt(px+3.4,0,.15);return true},
     build:function(scene){
       mines.forEach(function(m,i){
         var g=new THREE.Group(),dm=new THREE.MeshBasicMaterial({color:0xc0261c,transparent:true,opacity:0,depthWrite:false});
