@@ -21,3 +21,5 @@ Rooms are kept in memory, so a restart ends running matches. Free plan sleeps wh
 Debug: `MP_ORDER=laser,press npm start` forces the game order.
 
 Audio: all music and sound effects are generated live in the browser (WebAudio), so there is nothing to license. Eerie ambient music plays in the menu and lobby, driving horror music during games, plus tractor, explosions, footsteps and more. To use your own menu track instead, put it at `public/music/theme.mp3`. The Sound button (or M) mutes everything.
+
+Characters: `public/models/PSX_Janitor.glb` is the "PSX Night Shift" janitor model (its licence allows use in games but not redistributing the raw files as an asset pack, so keep this repo private if you can).

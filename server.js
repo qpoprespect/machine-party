@@ -48,7 +48,7 @@ function addBot(room) {
   const used = room.players.map(p => p.name);
   const name = "BOT-" + (BOT_NAMES.find(n => !used.includes("BOT-" + n)) || room.players.length);
   const id = room.players.length;
-  room.players.push({ id, name, bot: true, token: "", connected: true, hat: rnd(9), col: rnd(8), total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 });
+  room.players.push({ id, name, bot: true, token: "", connected: true, hat: rnd(9), col: rnd(8), bio: rnd(6) + 8 * rnd(4), total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 });
 }
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function send(p, msg) { if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
@@ -58,7 +58,7 @@ const alive = room => room.players.filter(p => p.alive);
 function roomMsg(room) {
   return {
     t: "room", code: room.code, phase: room.phase, min: MIN_PLAYERS, max: MAX_PLAYERS,
-    players: room.players.map(p => ({ id: p.id, name: p.name, bot: !!p.bot, host: p.id === room.hostId, connected: p.connected, hat: p.hat, col: p.col, total: p.total }))
+    players: room.players.map(p => ({ id: p.id, name: p.name, bot: !!p.bot, host: p.id === room.hostId, connected: p.connected, hat: p.hat, col: p.col, bio: p.bio, total: p.total }))
   };
 }
 function pushRoom(room) { room.players.forEach(p => send(p, Object.assign(roomMsg(room), { me: p.id }))); }
@@ -353,7 +353,7 @@ function onMessage(ws, raw) {
   if (m.t === "ping") return send(tmp, { t: "pong", c: m.c, s: now() });
   if (m.t === "create") {
     const code = makeCode();
-    const p = { id: 0, name: cleanName(m.name), token: crypto.randomBytes(12).toString("hex"), connected: true, hat: look(m.hat, NHAT, 0), col: look(m.col, NCOL, 0), total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 };
+    const p = { id: 0, name: cleanName(m.name), token: crypto.randomBytes(12).toString("hex"), connected: true, hat: look(m.hat, NHAT, 0), col: look(m.col, NCOL, 0), bio: look(m.bio, 32, 0), total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 };
     const room = { code, players: [p], hostId: 0, phase: "lobby", born: now(), mini: null };
     for (let i = 0, nb = Math.min(4, Math.max(0, m.bots | 0)); i < nb; i++) addBot(room);
     rooms.set(code, room); attach(room, p, ws); return;
@@ -364,7 +364,7 @@ function onMessage(ws, raw) {
     if (room.phase !== "lobby") return send(tmp, { t: "error", msg: "That match is already running." });
     if (room.players.length >= MAX_PLAYERS) return send(tmp, { t: "error", msg: "That room is full (5 players)." });
     const id = room.players.length;
-    const p = { id, name: cleanName(m.name), token: crypto.randomBytes(12).toString("hex"), connected: true, hat: look(m.hat, NHAT, id % 9), col: look(m.col, NCOL, id % 8), total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 };
+    const p = { id, name: cleanName(m.name), token: crypto.randomBytes(12).toString("hex"), connected: true, hat: look(m.hat, NHAT, id % 9), col: look(m.col, NCOL, id % 8), bio: look(m.bio, 32, (id * 11) % 32), total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 };
     room.players.push(p); attach(room, p, ws); return;
   }
   if (m.t === "rejoin") {
