@@ -20,7 +20,7 @@ const GAMES = {
   barrel: { title: "Hot Barrel",     dur: 75, rule: "Whoever holds the barrel when it pops is done. Touch someone to pass it.", hint: "Move: WASD or arrows" },
   sniper: { title: "Sniper Trench",   dur: 95, rule: "A prison break. Everyone runs up a long trench full of cover towards the gate. One of you is the sniper in the tower above the woods. Hide behind the cover, then run.", hint: "Runners: WASD   Sniper: mouse to look, click to shoot, right-click or Z to scope" },
   shower: { title: "Shower Time",   dur: 57, rule: "Five showers. Walk into one and stand there. The water comes on, then the giant picks a shower. Anyone inside it dies. Anyone not in a shower is dragged in by the giant.", hint: "Move: WASD or arrows   Stand inside a shower stall" },
-  mines:  { title: "Dead Ground",    dur: 80, rule: "A long minefield with a shredder tractor behind you. Press SPACE to fire your sonar and spot the mines. Lose your legs once, you crawl. Twice, you're done. Mines hurt everyone nearby. Reach the exit truck at the far end to survive.", hint: "Move: WASD or arrows   Sonar: SPACE (or the button)" },
+  mines:  { title: "Dead Ground",    dur: 60, rule: "A long minefield with a shredder tractor behind you. Press SPACE to fire your sonar and spot the mines. Lose your legs once, you crawl. Twice, you're done. Mines hurt everyone nearby. Reach the exit truck at the far end to survive.", hint: "Move: WASD or arrows   Sonar: SPACE (or the button)" },
   chug:   { title: "Chug Off",       dur: 30, rule: "Mash SPACE to chug your beer. First to finish wins the round. Everyone who lost smashes their bottle over the winner's head, and the winner takes it.", hint: "Mash SPACE (or tap ACT)" },
   sort:   { title: "Sort-O-Matic",   dur: 28, rule: "Match the colours to the chutes. Lowest score gets recycled.", hint: "Chutes: A S D  (or J K L, or tap)" },
   dark:   { title: "Last Bulb",      dur: 42, rule: "The bulbs are dying. When the lights go out, be standing under one that's still on. Something lives in the dark.", hint: "Move: WASD or arrows   Shove: SPACE   Flickering = doomed" }
@@ -65,8 +65,8 @@ const snVisible = (obs, p) => [1.7, 1.05, 0.4].some(th => !snHidden(obs, p.x, p.
 const MLEN = 2900, MEXIT = 2620; /* keep in step with the client */
 function genMines(seed) {
   const r = mulberry(seed), out = []; let tries = 0;
-  while (out.length < 66 && tries++ < 9000) {
-    const x = 330 + r() * (MLEN - 330 - 480), y = 140 + r() * 360;
+  while (out.length < 84 && tries++ < 12000) {
+    const x = 330 + r() * (MLEN - 330 - 480), e = r(), y = e < 0.17 ? 128 + r() * 30 : e > 0.83 ? 486 + r() * 30 : 128 + r() * 388;
     if (out.every(m => (m.x - x) ** 2 + (m.y - y) ** 2 > 72 * 72)) out.push({ x, y, boom: false });
   }
   return out;
@@ -87,8 +87,8 @@ function genDark(seed, dur) {
 const darkSafe = (cy, x, y) => cy.safe.some(b => (DARK_BULBS[b].x - x) ** 2 + (DARK_BULBS[b].y - y) ** 2 < cy.rad * cy.rad);
 const CHUG_GOAL = 45, NHAT = 15, NCOL = 12;
 const look = (v, max, d) => (Number.isInteger(v) && v >= 0 && v < max ? v : d);
-const tractorX = t => -200 + 30 * t + 0.3 * t * t;
-const NGAMES = +(process.env.MP_GAMES || 5), ROUNDS = +(process.env.MP_ROUNDS || 3); /* a match = 5 random mini-games, 3 rounds of each */
+const tractorX = t => -200 + 50 * t + 0.3 * t * t;
+const NGAMES = +(process.env.MP_GAMES || 5), ROUNDS = +(process.env.MP_ROUNDS || 1); /* a match = 5 random mini-games (set MP_ROUNDS to repeat each) */
 const ORDER_OVERRIDE = (process.env.MP_ORDER || "").split(",").filter(k => GAMES[k]);
 const rooms = new Map();
 
