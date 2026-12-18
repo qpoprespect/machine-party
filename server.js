@@ -496,6 +496,7 @@ function onMessage(ws, raw) {
   }
 }
 
+const DROP_GRACE_MS = 20000;
 function onClose(ws) {
   const room = ws.room, p = ws.player;
   if (!room || !p || p.ws !== ws) return;
@@ -503,7 +504,8 @@ function onClose(ws) {
   if (room.phase === "lobby") {
     p.dropTimer = setTimeout(() => { if (!p.connected && rooms.has(room.code)) removeFromLobby(room, p); }, 30000);
   } else if (room.phase === "mini" && room.mini && !room.mini.over && p.alive) {
-    killPlayer(room, p, "quit");
+    /* a dropped connection (phone sleeping, wifi blip, proxy hiccup) gets a grace period to come back before the player is killed */
+    p.dropTimer = setTimeout(() => { if (!p.connected && room.mini && !room.mini.over && p.alive) killPlayer(room, p, "quit"); }, DROP_GRACE_MS);
   }
   pushRoom(room);
 }
@@ -525,12 +527,16 @@ const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 8 * 1024 });
 wss.on("connection", ws => {
   ws.isAlive = true;
   ws.on("pong", () => { ws.isAlive = true; });
-  ws.on("message", raw => onMessage(ws, raw.toString()));
+  ws.on("message", raw => { try { onMessage(ws, raw.toString()); } catch (e) { console.error("message error", e); } });
   ws.on("close", () => onClose(ws));
   ws.on("error", () => {});
 });
-setInterval(() => { wss.clients.forEach(ws => { if (!ws.isAlive) return ws.terminate(); ws.isAlive = false; try { ws.ping(); } catch (e) {} }); }, 25000);
-setInterval(() => rooms.forEach(tickRoom), TICK_MS);
+/* heartbeat: a connection is only dropped after missing three pings in a row, so a slow or busy phone is not kicked */
+setInterval(() => { wss.clients.forEach(ws => { ws.missed = ws.isAlive ? 0 : (ws.missed || 0) + 1; if (ws.missed >= 3) return ws.terminate(); ws.isAlive = false; try { ws.ping(); } catch (e) {} }); }, 25000);
+setInterval(() => rooms.forEach(room => { try { tickRoom(room); } catch (e) { console.error("tick error", e); } }), TICK_MS);
+/* one bad message or timer must never take the whole server (and every match on it) down */
+process.on("uncaughtException", e => console.error("uncaught", e));
+process.on("unhandledRejection", e => console.error("unhandled", e));
 setInterval(() => {
   const t = now();
   rooms.forEach((room, code) => {
