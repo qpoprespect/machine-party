@@ -9,6 +9,9 @@ const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, "public");
 const MIN_PLAYERS = 2, MAX_PLAYERS = 5;
 const INTRO_MS = 12500, RESULTS_MS = 8000, TICK_MS = 66;
+/* briefing: the round waits until every connected player presses READY (bots are ready at once);
+   then GO_MS covers the round card + countdown. BRIEF_MAX is a fallback so an AFK player can't hang the match. */
+const GO_MS = 6200, BRIEF_MAX = 60000, NOT_YET = 1e15;
 
 const GAMES = {
   press:  { title: "Press Panic",    dur: 40, rule: "The presses are warming up. Stay off the red tiles.", hint: "Move: WASD or arrows" },
@@ -107,16 +110,16 @@ function startMatch(room) {
 
 function startMini(room) {
   const g = room.order[room.idx], def = GAMES[g], n = room.players.length;
-  const sp = spawns(g, n), startAt = now() + INTRO_MS;
+  const sp = spawns(g, n), startAt = NOT_YET;
   room.phase = "mini";
-  room.players.forEach((p, i) => { p.alive = p.connected; p.out = false; p.deathAt = null; p.s = 0; p.x = sp[i].x; p.y = sp[i].y; p.air = 0; p.face = 1; p.lastShove = 0; p.stage = 0; p.inv = 0; p.chug = 0; p.lastTap = 0; if (p.bot) p.ai = botInit(def); });
-  const mini = { g, seed: rnd(2147483647), startAt, dur: def.dur, over: false, endTimer: null, deaths: [], holder: null, fuseEnd: 0, fuseLen: 12000, graceUntil: 0, won: -1, sniper: -1, aim: { x: 480, y: 340 }, lastShot: 0 };
+  room.players.forEach((p, i) => { p.ready = !!p.bot || !p.connected; p.alive = p.connected; p.out = false; p.deathAt = null; p.s = 0; p.x = sp[i].x; p.y = sp[i].y; p.air = 0; p.face = 1; p.lastShove = 0; p.stage = 0; p.inv = 0; p.chug = 0; p.lastTap = 0; if (p.bot) p.ai = botInit(def); });
+  const mini = { brief: true, briefAt: now(), g, seed: rnd(2147483647), startAt, dur: def.dur, over: false, endTimer: null, deaths: [], holder: null, fuseEnd: 0, fuseLen: 12000, graceUntil: 0, won: -1, sniper: -1, aim: { x: 480, y: 340 }, lastShot: 0 };
   if (g === "mines") mini.mines = genMines(mini.seed);
   if (g === "sniper") { const c = room.players.filter(p => p.alive); mini.sniper = c.length ? c[rnd(c.length)].id : 0; }
   room.mini = mini;
   mini.msg = {
     t: "mini", g, title: def.title, rule: def.rule, hint: def.hint, seed: mini.seed, startAt, dur: def.dur,
-    idx: room.idx, total: room.order.length, introLen: INTRO_MS / 1000, spawns: sp, sniper: mini.sniper, now: now()
+    idx: room.idx, total: room.order.length, introLen: INTRO_MS / 1000, spawns: sp, sniper: mini.sniper, now: now(), brief: true, ready: readyIds(room)
   };
   room.players.forEach(p => send(p, Object.assign({}, mini.msg, { now: now() })));
   if (g === "barrel") {
@@ -125,8 +128,26 @@ function startMini(room) {
     mini.fuseEnd = startAt + mini.fuseLen;
   }
   room.players.filter(p => !p.alive).forEach(p => killPlayer(room, p, "quit", true));
-  mini.timer = setTimeout(() => endMini(room), INTRO_MS + def.dur * 1000 + 600);
   pushRoom(room);
+}
+const readyIds = room => room.players.filter(p => p.ready).map(p => p.id);
+function markReady(room, p) {
+  const mini = room.mini;
+  if (!mini || !mini.brief || p.ready) return;
+  p.ready = true; mini.msg.ready = readyIds(room);
+  broadcast(room, { t: "ready", ids: mini.msg.ready });
+  checkReady(room);
+}
+function checkReady(room) {
+  const mini = room.mini;
+  if (!mini || !mini.brief || mini.over) return;
+  if (!room.players.every(p => p.ready || !p.connected) && now() - mini.briefAt < BRIEF_MAX) return;
+  const startAt = now() + GO_MS, def = GAMES[mini.g];
+  mini.brief = false; mini.startAt = startAt;
+  mini.msg.brief = false; mini.msg.startAt = startAt; mini.msg.ready = room.players.map(p => p.id);
+  if (mini.g === "barrel") mini.fuseEnd = startAt + mini.fuseLen;
+  mini.timer = setTimeout(() => endMini(room), GO_MS + def.dur * 1000 + 600);
+  broadcast(room, { t: "go", startAt, now: now() });
 }
 
 function botInit(def) {
@@ -321,6 +342,7 @@ function finishMatch(room) {
 function tickRoom(room) {
   if (room.phase !== "mini" || !room.mini) return;
   const mini = room.mini, t = now();
+  if (mini.brief) checkReady(room); /* picks up disconnects and the AFK fallback */
   if (mini.g === "barrel" && t >= mini.startAt && !mini.over) {
     let h = room.players[mini.holder];
     if (!h || !h.alive) { pickHolder(room); h = room.players[mini.holder]; }
@@ -450,6 +472,8 @@ function onMessage(ws, raw) {
     if (now() - p.lastShove > 500) { p.lastShove = now(); room.players.forEach(o => { if (o !== p) send(o, { t: "ev", k: "shove", id: p.id, x: Math.round(p.x), y: Math.round(p.y) }); }); }
   } else if (m.t === "ev" && playing && p.alive && m.k === "shove" && mini.g === "dark") {
     if (now() - p.lastShove > 500) { p.lastShove = now(); room.players.forEach(o => { if (o !== p) send(o, { t: "ev", k: "shove", id: p.id, x: Math.round(p.x), y: Math.round(p.y) }); }); }
+  } else if (m.t === "ready" && room.phase === "mini" && mini && mini.brief) {
+    markReady(room, p);
   } else if (m.t === "again" && p.id === room.hostId && room.phase === "final") {
     clearTimeout(room.nextTimer);
     room.players = room.players.filter(x => x.connected);

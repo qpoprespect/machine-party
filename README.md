@@ -9,6 +9,7 @@ Last Bulb: twelve bare bulbs over the alley. The doomed ones flicker, then the l
 Chug Off: mash SPACE to chug a beer; the winner gets a bottle smashed over their head by everyone else (and dies).
 Dead Ground: a minefield with a sonar ping every 2s and a shredder tractor creeping east. One hit (mine, blast next to you, or tractor) takes your legs and you crawl; two kills you.
 Sniper Alley: one player is a first-person sniper in a tower (mouse to look, click to shoot, right-click or Z to scope); everyone else runs the alley to the exit. Shot players spectate until the next game.
+Before each game a briefing terminal explains the rules; it waits until every player has pressed READY (click it, or SPACE/Enter; bots are always ready). After 60s it starts anyway so one AFK player cannot stall the match.
 Points = how many players you outlasted. Most points after the last game wins.
 
 ## Run locally
