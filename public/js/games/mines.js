@@ -11,7 +11,10 @@ MODES.mines=function(gm){
   var pingId=0,pingAt=-99,pingX=-9999,pingY=-9999,lastK=-1,acc=0;
   function trX(t){t=Math.max(0,t);return -90+11*t+.17*t*t}
   return{
-    mines:mines,
+    mines:mines,rotView:true,
+    camera:function(cam,t){var me=gm.self,sk=gm.shake*.035,px=wx(me.x);
+      if(cam.fov!==40){cam.fov=40;cam.updateProjectionMatrix()}
+      cam.position.set(px-5.2+(Math.random()-.5)*sk,16.5+(Math.random()-.5)*sk,.15);cam.lookAt(px+3.4,0,.15);return true},
     build:function(scene){
       mines.forEach(function(m,i){
         var g=new THREE.Group(),dm=new THREE.MeshBasicMaterial({color:0xc0261c,transparent:true,opacity:0,depthWrite:false});

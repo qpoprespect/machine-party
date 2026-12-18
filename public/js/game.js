@@ -95,6 +95,7 @@ export function makeGame(m){
     if(keys.w||keys.ArrowUp)iy-=1;if(keys.s||keys.ArrowDown)iy+=1;
     ix+=touch.x;iy+=touch.y;
     var l=Math.hypot(ix,iy);if(l>1){ix/=l;iy/=l}
+    if(gm.M&&gm.M.rotView){var t0=ix;ix=-iy;iy=t0}
     mine.vx+=(ix*speed-mine.vx)*Math.min(1,dt*13);mine.vy+=(iy*speed-mine.vy)*Math.min(1,dt*13);
     var env=gm.M.env?gm.M.env(gm.t):0;
     self.x+=(mine.vx+mine.kx+env)*dt;self.y+=(mine.vy+mine.ky)*dt;
@@ -180,7 +181,7 @@ export function makeGame(m){
     if(gm.M.render)gm.M.render(t,dt);
     env.update(gm.anim);
     var sk=gm.shake*.035;
-    if(!(gm.M.camera&&gm.M.camera(cam,gm.anim))){if(cam.fov!==38){cam.fov=38;cam.updateProjectionMatrix()}cam.position.set((Math.random()-.5)*sk,17.5+(Math.random()-.5)*sk,15.2);cam.lookAt(0,0,1.3)}cam.updateMatrixWorld();
+    if(!(gm.M.camera&&gm.M.camera(cam,gm.anim))){if(cam.fov!==38){cam.fov=38;cam.updateProjectionMatrix()}cam.position.set((Math.random()-.5)*sk,19+(Math.random()-.5)*sk,11.2);cam.lookAt(0,0,1.1)}cam.updateMatrixWorld();
     R3.renderer.render(gm.scene,cam);
     /* overlay */
     var c=ctx;c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,W,H);

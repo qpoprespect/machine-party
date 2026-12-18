@@ -14,7 +14,6 @@ export function render(){
   var app=$("app");app.textContent="";
   $("stage").classList.add("hide");$("mute").classList.add("hide");$("stick").classList.add("hide");$("tact").classList.add("hide");
   document.body.style.overflow="";
-  if(S.view==="home"&&!S.seen&&/^[A-Za-z]{4}$/.test((location.hash||"").replace("#","")))S.view="intake";
   S.seen=true;
   var f={home:vHome,intake:vIntake,lobby:vLobby,final:vFinal,wait:vWait,custom:vCustom}[S.view]||vHome;
   document.body.classList.toggle("custom",S.view==="custom");
