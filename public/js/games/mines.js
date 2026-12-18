@@ -9,7 +9,8 @@ import {MODES} from "../modes.js";
 MODES.mines=function(gm){
   var BAND={x0:24,x1:936,y0:124,y1:520},mines=genMinesC(gm.seed),meshes=[],rings=[],fill,tractor,drum,mow,beacon,hl,bl,boomLife=0;
   var pingId=0,pingAt=-99,pingX=-9999,pingY=-9999,lastK=-1,acc=0;
-  function trX(t){t=Math.max(0,t);return -90+11*t+.17*t*t}
+  /* same pace as the server: the tractor is slowed to fit the round length */
+  function trX(t){t=Math.max(0,t)*55/gm.dur;return -90+11*t+.17*t*t}
   return{
     mines:mines,rotView:true,
     camera:function(cam,t){var me=gm.self,sk=gm.shake*.035,px=wx(me.x);

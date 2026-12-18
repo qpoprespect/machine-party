@@ -51,7 +51,7 @@ export function hud(c,gm){
     c.fillText(gm.idx+1>=gm.total?"FINAL RESULTS IN "+left:"NEXT GAME IN "+left,W/2,H-34);
   }
 }
-var PXF="'VT323','Share Tech Mono',monospace",PH="#a6ffa6",PHD="#4fae55",TAGLINE={press:"STAY OFF THE RED TILES.",belt:"KEEP MOVING. SHOVE IF YOU MUST.",laser:"JUMP THE BEAM.",barrel:"DO NOT BE HOLDING IT.",sniper:"STAY IN COVER. FIND THE DOOR.",mines:"SCAN AHEAD. WATCH YOUR STEP.",chug:"FINISH FIRST. REGRET IT LATER.",sort:"MATCH THE CHUTES.",dark:"STAND IN THE LIGHT."};
+var PXF="'VT323','Share Tech Mono',monospace",PH="#a6ffa6",PHD="#4fae55",TAGLINE={press:"STAY OFF THE RED TILES.",belt:"KEEP MOVING. SHOVE IF YOU MUST.",laser:"JUMP THE BEAM.",barrel:"DO NOT BE HOLDING IT.",sniper:"KEEP LOW. MAKE THE DOOR.",mines:"SCAN AHEAD. WATCH YOUR STEP.",chug:"FINISH FIRST. REGRET IT LATER.",sort:"MATCH THE CHUTES.",dark:"STAND IN THE LIGHT."};
 var _grime=null;
 function grime(){
   if(_grime)return _grime;var o=document.createElement("canvas");o.width=W;o.height=H;var c=o.getContext("2d"),r=rng(7),i;

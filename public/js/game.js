@@ -9,7 +9,8 @@ import {label} from "./draw2d.js";
 import {ctx,keys,touch,CAPTION} from "./runtime.js";
 import {R3,wx,wz,proj,angDiff,L,bx} from "./gl.js";
 import {buildHat,buildWorker,animWorker} from "./workers3d.js";
-import {buildMineEnv,buildChugEnv,buildEnv} from "./envs.js";
+import {buildMineEnv,buildChugEnv,buildEnv,buildSniperEnv} from "./envs.js";
+import {SN} from "./shared/sniperlay.js";
 import {hud,VIG} from "./hud.js";
 import {MODES} from "./modes.js";
 export function makeGame(m){
@@ -29,14 +30,14 @@ export function makeGame(m){
   });
   var self=gm.P[me],mine={vx:0,vy:0,kx:0,ky:0,jumpT:0,jumpCd:0,shoveCd:0,sortScore:0};
   gm.self=self;gm.mine=mine;
-  var env=m.g==="mines"?buildMineEnv(gm.scene):m.g==="chug"?buildChugEnv(gm.scene,gm):buildEnv(gm.scene);gm.dustCol=m.g==="mines"?0x6a5a48:0x8a8070;
+  var env=m.g==="mines"?buildMineEnv(gm.scene):m.g==="sniper"?buildSniperEnv(gm.scene,SN):m.g==="chug"?buildChugEnv(gm.scene,gm):buildEnv(gm.scene);gm.dustCol=m.g==="mines"?0x6a5a48:0x8a8070;
   Object.keys(gm.P).forEach(function(k){var p=gm.P[k];p.mesh=buildWorker(p.col,p.hat,p.id+1,p.bio);p.mesh.root.position.set(wx(p.x),0,wz(p.y));gm.scene.add(p.mesh.root)});
   var M=MODES[m.g](gm);gm.M=M;M.build(gm.scene);
 
   gm.onSnap=function(s){
     s.p.forEach(function(r){
       var p=gm.P[r[0]];if(!p)return;if(r[7]>(p.stage|0))p.stage=r[7];if(r[0]===me)return;
-      p.tx=r[1];p.ty=r[2];p.air=r[3];p.face=r[4];p.score=r[5];
+      p.tx=r[1];p.ty=r[2];p.air=r[3];p.face=r[4];p.score=r[5];p.crouch=!!r[8];
       if(r[6]===2)p.out=true;
       else if(!r[6]&&p.alive&&!p.pendingDeath)p.alive=false;
     });
@@ -131,7 +132,7 @@ export function makeGame(m){
       if(mvd>.5){p.walk+=dt*13;p.mv=true;p.ang=Math.atan2(p.x-ox,p.y-oy)}});
     if(gm.phase==="play"&&self.alive&&!self.out){
       gm.lastSend+=dt;
-      if(gm.lastSend>=0.066){gm.lastSend=0;tx({t:"pos",x:self.x,y:self.y,a:mine.jumpT>0?1:0,f:self.face,s:mine.sortScore,ax:gm.M.aim?gm.M.aim.x:0,ay:gm.M.aim?gm.M.aim.y:0})}
+      if(gm.lastSend>=0.066){gm.lastSend=0;tx({t:"pos",x:self.x,y:self.y,a:mine.jumpT>0?1:0,f:self.face,s:mine.sortScore,ax:gm.M.aim?gm.M.aim.x:0,ay:gm.M.aim?gm.M.aim.y:0,c:self.crouch?1:0})}
     }
     if(gm.M.tick)gm.M.tick(dt,t);
     gm.parts.forEach(function(q){
@@ -165,6 +166,9 @@ export function makeGame(m){
       w.shadow.position.y=.03-z;w.shadow.scale.setScalar(1-z*.25);
       w.root.rotation.y+=angDiff(p.ang||0,w.root.rotation.y)*Math.min(1,dt*14);
       animWorker(gm,p,w,z,dt);
+      /* crouch: sink down and hunch forward (Sniper Alley) */
+      w._cr=(w._cr||0)+((p.crouch?1:0)-(w._cr||0))*Math.min(1,dt*12);
+      if(w._cr>.01||w._crOn){w._crOn=w._cr>.01;w.root.scale.y=1-.36*w._cr;w.root.scale.x=w.root.scale.z=1+.08*w._cr}
       if(w.prop)w.prop.rotation.y+=dt*22;
     });
     /* decals */
@@ -200,9 +204,14 @@ export function makeGame(m){
     hud(c,gm);
     /* achievement banner: drawn last so the results table can't cover it */
     if(gm.achv&&gm.achv.length){var av=gm.achv[0];av.life-=gm.dtLast;if(av.life<=0)gm.achv.shift();else{
-      c.save();c.globalAlpha=Math.min(1,av.life*2,(5-av.life)*4);c.fillStyle="rgba(10,8,4,.88)";c.fillRect(W/2-260,H-150,520,62);c.strokeStyle="#f2c230";c.lineWidth=3;c.strokeRect(W/2-260,H-150,520,62);
-      c.textAlign="center";c.fillStyle="#f2c230";c.font="22px 'Black Ops One',Impact,sans-serif";c.fillText("ACHIEVEMENT: "+av.name.toUpperCase(),W/2,H-124);
-      c.fillStyle="#d9d2bd";c.font="700 18px 'Barlow Condensed',sans-serif";c.fillText("Unlocked the "+av.reward+" - pick it in Customize",W/2,H-100);c.restore()}}
+      /* terminal-style card that slides up, in the same phosphor green as the briefing screen */
+      var ap=Math.min(1,av.life*2,(5-av.life)*4),yy=H-150+(1-Math.min(1,(5-av.life)*4))*30,F="'VT323','Share Tech Mono',monospace";
+      c.save();c.globalAlpha=ap;c.fillStyle="rgba(4,10,5,.92)";c.fillRect(W/2-250,yy,500,66);
+      c.strokeStyle="#4fae55";c.lineWidth=2;c.strokeRect(W/2-250+.5,yy+.5,499,65);c.fillStyle="#4fae55";c.fillRect(W/2-250,yy,500,3);
+      c.textAlign="left";c.font="30px "+F;c.fillStyle="#a6ffa6";c.shadowColor="#3fff60";c.shadowBlur=8;
+      c.fillText("> UNLOCKED: "+av.name.toUpperCase()+(Math.sin(gm.anim*9)>0?" _":""),W/2-234,yy+30);
+      c.shadowBlur=0;c.font="22px "+F;c.fillStyle="#7fd486";c.fillText("  "+av.reward.toUpperCase()+" ADDED TO YOUR LOCKER",W/2-234,yy+55);
+      c.restore()}}
   };
   return gm;
 }

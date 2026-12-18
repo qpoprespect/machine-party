@@ -12,7 +12,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 
 module.exports = function makeBots(deps) {
-  const { killPlayer, broadcast, checkEnd, declareWin, now, rnd, mulberry, CHUG_GOAL, GAMES, genDark, darkSafe, DARK_BULBS } = deps;
+  const { killPlayer, broadcast, checkEnd, declareWin, now, rnd, mulberry, CHUG_GOAL, GAMES, genDark, darkSafe, DARK_BULBS, snl } = deps;
 
   /* ===== hazard schedules (ports of the client generators) ===== */
   const PRESS = { COLS: 8, ROWS: 4, TW: 115, TH: 100.5, SLAM: 0.28 };
@@ -60,17 +60,8 @@ module.exports = function makeBots(deps) {
   /* jumping is safe while 0.04 < jumpT <= 0.46 (jumpT counts down from 0.5) */
   const JUMP = 0.5, JUMP_CD = 0.28, SAFE_A = 0.04, SAFE_B = 0.46;
 
-  const SN = { BAND: { x0: 24, x1: 936, y0: 216, y1: 470 }, X: 990, Y: 340, DOOR: { x: 906, y0: 292, y1: 388 } };
-  function sniperObs(seed) {
-    const r = mulberry(seed), obs = [], B = SN.BAND; let tries = 0;
-    const kinds = [{ w: 54, h: 54 }, { w: 40, h: 40 }, { w: 96, h: 30 }, { w: 64, h: 44 }, { w: 50, h: 70 }, { w: 70, h: 34 }];
-    while (obs.length < 17 && tries < 400) {
-      tries++; const kd = kinds[Math.floor(r() * kinds.length)], x = 150 + r() * (700 - kd.w), y = B.y0 + 30 + r() * (B.y1 - B.y0 - 60 - kd.h); let ok = true;
-      for (let i = 0; i < obs.length && ok; i++) { const o = obs[i]; if (x < o.x + o.w + 44 && x + kd.w > o.x - 44 && y < o.y + o.h + 44 && y + kd.h > o.y - 44) ok = false; }
-      if (ok) obs.push({ x, y, w: kd.w, h: kd.h });
-    }
-    return obs;
-  }
+  /* Sniper Alley layout comes from public/js/shared/sniperlay.js (loaded by server.js before any match) */
+  const SNX = () => snl().SN;
   /* segment vs axis-aligned rect (Liang-Barsky); pad grows the rect */
   function segHitsRect(x1, y1, x2, y2, o, pad) {
     pad = pad || 0;
@@ -84,8 +75,8 @@ module.exports = function makeBots(deps) {
     }
     return t0;
   }
-  /* the sniper sees a runner if the line from the tower to its body crosses no obstacle footprint */
-  const visible = (obs, x, y) => !obs.some(o => segHitsRect(SN.X, SN.Y, x, y - 8, o) >= 0);
+  /* can the tower see this runner? (3D line of sight, crouching counts) */
+  const visible = (obs, x, y, crouch) => snl().seen(obs, x, y, crouch);
 
   function hazards(mini) {
     if (mini.botHz) return mini.botHz;
@@ -93,13 +84,14 @@ module.exports = function makeBots(deps) {
     if (mini.g === "press") hz.waves = pressWaves(mini.seed, mini.dur);
     if (mini.g === "belt") hz.crates = beltCrates(mini.seed, mini.dur);
     if (mini.g === "sniper") {
-      hz.obs = sniperObs(mini.seed);
-      /* a hiding spot just west of each obstacle, on the line from the tower through it */
+      const SN = SNX();
+      hz.obs = snl().genObs(mulberry(mini.seed));
+      /* a hiding spot just west of each obstacle, on the line from the tower through it; low cover needs a crouch */
       hz.covers = hz.obs.map(o => {
         const cx = o.x - 16, ocx = o.x + o.w / 2, ocy = o.y + o.h / 2;
-        const yb = clampN(SN.Y + (ocy - SN.Y) * (SN.X - cx) / (SN.X - ocx), o.y + 5, o.y + o.h - 5);
-        return { o, x: cx, y: clampN(yb + 8, SN.BAND.y0 + 4, SN.BAND.y1 - 4) };
-      }).filter(c => !visible(hz.obs, c.x, c.y));
+        const yb = clampN(SN.TY + (ocy - SN.TY) * (SN.TX - cx) / (SN.TX - ocx), o.y + 5, o.y + o.h - 5);
+        return { o, x: cx, y: clampN(yb + 8, SN.Y0 + 4, SN.Y1 - 4) };
+      }).filter(c => !visible(hz.obs, c.x, c.y, true));
     }
     return (mini.botHz = hz);
   }
@@ -308,28 +300,30 @@ module.exports = function makeBots(deps) {
   /* ===== Sniper Alley ===== */
   function sniperShooter(room, p, a, el, dt) {
     const mini = room.mini, obs = hazards(mini).obs, t = now();
-    if (a.slew == null) { a.slew = 260 + a.sk * 420; a.tgt = -1; a.seen = 0; a.nextShot = t + 1500; a.settle = 0; }
+    if (a.slew == null) { a.slew = 260 + a.sk * 420; a.tgt = -1; a.seen = 0; a.nextShot = mini.startAt + SNX().GRACE * 1000 + 300; a.settle = 0; }
     const runners = room.players.filter(o => o.alive && !o.out && o.id !== p.id);
     if (!runners.length) return;
     let tg = room.players[a.tgt];
-    if (!tg || !tg.alive || tg.out || tg.id === p.id || (!visible(obs, tg.x, tg.y) && t - a.seen > 900)) {
+    if (!tg || !tg.alive || tg.out || tg.id === p.id || (!visible(obs, tg.x, tg.y, tg.crouch) && t - a.seen > 900)) {
       /* go for the visible runner nearest the door, else watch the open ground in front of the door */
-      const vis = runners.filter(o => visible(obs, o.x, o.y)).sort((x, y) => y.x - x.x);
+      const vis = runners.filter(o => visible(obs, o.x, o.y, o.crouch)).sort((x, y) => y.x - x.x);
       tg = vis.length ? (Math.random() < .7 ? vis[0] : vis[rnd(vis.length)]) : null;
       a.tgt = tg ? tg.id : -1; a.seen = t; a.settle = 0;
     }
-    const goal = tg ? { x: tg.x, y: tg.y } : { x: 820, y: 340 };
+    const goal = tg ? { x: tg.x, y: tg.y } : { x: SNX().DOOR.x - 420, y: 340 };
     const d = Math.hypot(goal.x - mini.aim.x, goal.y - mini.aim.y), st = Math.min(d, a.slew * dt);
     if (d > .5) mini.aim = { x: mini.aim.x + (goal.x - mini.aim.x) / d * st, y: mini.aim.y + (goal.y - mini.aim.y) / d * st };
     if (!tg) return;
-    const vis = visible(obs, tg.x, tg.y);
+    const vis = visible(obs, tg.x, tg.y, tg.crouch);
     if (vis) a.seen = t;
     if (d < 14) a.settle += dt; else a.settle = 0;
     /* fire once the dot has settled on a runner in the open (reload is 1.4s, like a human sniper) */
     if (vis && t >= a.nextShot && t - mini.lastShot > 1000 && a.settle >= .15 + (1 - a.sk) * .35) {
       a.nextShot = t + 1400 + Math.random() * 900; a.settle = 0;
       const moving = (mini.botMoved && mini.botMoved[tg.id]) > 2; /* px moved last tick */
-      const acc = (.5 + .4 * a.sk) * (moving ? .7 : 1);
+      /* harder at range: full odds inside ~25 m of the nest, about half at the far end of the alley */
+      const far = clampN((SNX().TX - tg.x - 1000) / 1800, 0, 1);
+      const acc = (.5 + .4 * a.sk) * (moving ? .7 : 1) * (1 - .5 * far);
       const hit = Math.random() < acc;
       const sx = hit ? tg.x : tg.x + rand(18, 40) * (Math.random() < .5 ? -1 : 1), sy = hit ? tg.y : tg.y + rand(-30, 30);
       mini.lastShot = t;
@@ -339,14 +333,15 @@ module.exports = function makeBots(deps) {
   }
   function sniperRunner(room, p, a, el, dt) {
     const mini = room.mini, hz = hazards(mini), t = now();
-    if (a.cov === undefined) { a.cov = null; a.wait = 0; a.stuck = 0; a.lx = p.x; a.ly = p.y; a.speed = 172 * (.8 + .2 * a.sk); }
+    if (a.cov === undefined) { a.cov = null; a.wait = 0; a.stuck = 0; a.lx = p.x; a.ly = p.y; a.speed = SNX().RUN * (.8 + .2 * a.sk); }
+    const SN = SNX();
     const atCover = a.cov && Math.hypot(p.x - a.cov.x, p.y - a.cov.y) < 10;
     const late = el > mini.dur - 12 - a.sk * 4;
     const pickNext = () => {
-      const ahead = hz.covers.filter(c => c.x > p.x + 35 && c.x - p.x < 330 && c !== a.cov)
+      const ahead = hz.covers.filter(c => c.x > p.x + 35 && c.x - p.x < 420 && c !== a.cov)
         .map(c => ({ c, s: Math.hypot(c.x - p.x, c.y - p.y) + Math.abs(c.y - p.y) * .4 }))
         .sort((x, y) => x.s - y.s);
-      a.cov = ahead.length ? ahead[Math.random() < .3 && ahead.length > 1 ? 1 : 0].c : { x: 930, y: 340, door: true };
+      a.cov = ahead.length ? ahead[Math.random() < .3 && ahead.length > 1 ? 1 : 0].c : { x: SN.DOOR.x + 12, y: 340, door: true };
     };
     if (!a.cov) pickNext();
     else if (atCover) {
@@ -372,7 +367,7 @@ module.exports = function makeBots(deps) {
           const m = 20, cs = [[first.x - m, first.y - m], [first.x + first.w + m, first.y - m], [first.x - m, first.y + first.h + m], [first.x + first.w + m, first.y + first.h + m]];
           let best = null, bs = Infinity;
           for (const c of cs) { /* c is a body point; feet are 8px lower */
-            if (c[1] + 8 < SN.BAND.y0 || c[1] + 8 > SN.BAND.y1) continue;
+            if (c[1] + 8 < SN.Y0 || c[1] + 8 > SN.Y1) continue;
             if (Math.hypot(c[0] - p.x, c[1] - (p.y - 8)) < 10 || segHitsRect(p.x, p.y - 8, c[0], c[1], first, 12) >= 0) continue;
             const sc = Math.hypot(c[0] - p.x, c[1] - (p.y - 8)) + Math.hypot(gx - c[0], gy - 8 - c[1]);
             if (sc < bs) { bs = sc; best = c; }
@@ -384,9 +379,11 @@ module.exports = function makeBots(deps) {
     }
     separate(room, p);
     for (const o of hz.obs) collideRect(p, o.x, o.y, o.w, o.h, 13);
-    bound(p, SN.BAND);
+    bound(p, { x0: SN.X0, x1: SN.X1, y0: SN.Y0, y1: SN.Y1 });
+    /* crouch while waiting behind cover, stand up to run */
+    p.crouch = !!atCover;
     /* unstick: if we barely moved while travelling, sidestep */
-    if (tgt && !atCover && Math.hypot(p.x - a.lx, p.y - a.ly) < 1) { if ((a.stuck += dt) > .5) { a.stuck = 0; p.y = clampN(p.y + (Math.random() < .5 ? -24 : 24), SN.BAND.y0, SN.BAND.y1); } } else a.stuck = 0;
+    if (tgt && !atCover && Math.hypot(p.x - a.lx, p.y - a.ly) < 1) { if ((a.stuck += dt) > .5) { a.stuck = 0; p.y = clampN(p.y + (Math.random() < .5 ? -24 : 24), SN.Y0, SN.Y1); } } else a.stuck = 0;
     a.lx = p.x; a.ly = p.y;
     if (p.x >= SN.DOOR.x && p.y >= SN.DOOR.y0 && p.y <= SN.DOOR.y1) { p.out = true; broadcast(room, { t: "ev", k: "escaped", id: p.id }); checkEnd(room); }
   }
@@ -466,5 +463,5 @@ module.exports = function makeBots(deps) {
   }
 
   /* _test: hazard helpers for offline checks of bot deaths against the schedules */
-  return { botInit, botGo, botTick, _test: { pressWaves, beltCrates, crateX, laserBeams, laserHits, sniperObs, visible } };
+  return { botInit, botGo, botTick, _test: { pressWaves, beltCrates, crateX, laserBeams, laserHits, visible } };
 };

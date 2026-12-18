@@ -122,7 +122,7 @@ test("create with bots, join by code, reject a wrong code", { timeout: 20000 }, 
   }
 });
 
-test("a full match plays through to final with consistent scores", { timeout: 110000 }, async () => {
+test("a full match plays through to final with consistent scores", { timeout: 200000 }, async () => {
   const c = await connect();
   let masher;
   try {
@@ -143,7 +143,7 @@ test("a full match plays through to final with consistent scores", { timeout: 11
       await c.next("go", 10000);
       if (mini.g === "chug") masher = setInterval(() => c.send({ t: "chug" }), 60);
       await c.next("snap", 30000);
-      const res = await c.next("results", 60000);
+      const res = await c.next("results", 90000);
       clearInterval(masher); masher = null;
       assert.strictEqual(res.g, mini.g);
       assert.strictEqual(res.rows.length, 3);

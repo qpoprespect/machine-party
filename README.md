@@ -8,7 +8,9 @@ Nine games, shuffled each match: Press Panic, Shredder Belt, Spin Cycle, Hot Bar
 Last Bulb: twelve bare bulbs over the alley. The doomed ones flicker, then the lights go out; anyone not standing in a pool under a surviving bulb is taken by something in the dark. Fewer bulbs survive each blackout. SPACE shoves.
 Chug Off: mash SPACE to chug a beer; the winner gets a bottle smashed over their head by everyone else (and dies).
 Dead Ground: a minefield with a sonar ping every 2s and a shredder tractor creeping east. One hit (mine, blast next to you, or tractor) takes your legs and you crawl; two kills you.
-Sniper Alley: one player is a first-person sniper in a tower (mouse to look, click to shoot, right-click or Z to scope); everyone else runs the alley to the exit. Shot players spectate until the next game.
+Sniper Alley: one player is a first-person sniper in a nest over the exit door (mouse to look, click to shoot, right-click or Z to scope; the rifle is locked for the first 4 seconds). Everyone else runs a 74 m concrete trench toward that door with a chase camera behind them. Tall walls always hide you; low junk only hides you while you crouch (hold C or CTRL, or tap ACT on touch). Shot players spectate until the next game. The layout lives in `public/js/shared/sniperlay.js`, which the browser, the bots and the server anti-cheat all load, so they always agree on the cover.
+
+Rounds run 60 to 120 seconds (Chug Off stays short, since it ends when someone finishes). Dead Ground's tractor is slowed to fit its longer round.
 Before each game a briefing terminal explains the rules; it waits until every player has pressed READY (click it, or SPACE/Enter; bots are always ready). After 60s it starts anyway so one AFK player cannot stall the match.
 Points = how many players you outlasted. Most points after the last game wins.
 

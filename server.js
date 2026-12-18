@@ -14,15 +14,15 @@ const INTRO_MS = 12500, RESULTS_MS = 8000, TICK_MS = 66;
 const GO_MS = 6200, BRIEF_MAX = 60000, NOT_YET = 1e15;
 
 const GAMES = {
-  press:  { title: "Press Panic",    dur: 40, rule: "The presses are warming up. Stay off the red tiles.", hint: "Move: WASD or arrows" },
-  belt:   { title: "Shredder Belt",  dur: 45, rule: "The belt only goes one way. Shove people. Stay out of the shredder.", hint: "Move: WASD or arrows   Shove: SPACE" },
-  laser:  { title: "Spin Cycle",     dur: 40, rule: "Something is spinning and it is not friendly. Jump it.", hint: "Move: WASD or arrows   Jump: SPACE" },
-  barrel: { title: "Hot Barrel",     dur: 75, rule: "Whoever holds the barrel when it pops is done. Touch someone to pass it.", hint: "Move: WASD or arrows" },
-  sniper: { title: "Sniper Alley",   dur: 45, rule: "One of you is the sniper up in the tower. Everyone else must reach the door under it. Hide behind the junk.", hint: "Runners: WASD   Sniper: mouse to look, click to shoot, right-click or Z to scope" },
-  mines:  { title: "Dead Ground",    dur: 55, rule: "A minefield. Your sonar pings every 2 seconds. A shredder tractor is coming. Lose your legs once, you crawl. Twice, you're done. Mines hurt everyone nearby.", hint: "Move: WASD or arrows   Keep moving east" },
+  press:  { title: "Press Panic",    dur: 80, rule: "The presses are warming up. Stay off the red tiles.", hint: "Move: WASD or arrows" },
+  belt:   { title: "Shredder Belt",  dur: 80, rule: "The belt only goes one way. Shove people. Stay out of the shredder.", hint: "Move: WASD or arrows   Shove: SPACE" },
+  laser:  { title: "Spin Cycle",     dur: 75, rule: "Something is spinning and it is not friendly. Jump it.", hint: "Move: WASD or arrows   Jump: SPACE" },
+  barrel: { title: "Hot Barrel",     dur: 120, rule: "Whoever holds the barrel when it pops is done. Touch someone to pass it.", hint: "Move: WASD or arrows" },
+  sniper: { title: "Sniper Alley",   dur: 100, rule: "One of you is the sniper in the nest over the far door. Everyone else runs for that door. Walls always hide you; low junk only hides you if you crouch.", hint: "Run: WASD   Crouch: C   Sniper: mouse to aim, click to fire, Z to scope" },
+  mines:  { title: "Dead Ground",    dur: 100, rule: "A minefield. Your sonar pings every 2 seconds. A shredder tractor is coming. Lose your legs once, you crawl. Twice, you're done. Mines hurt everyone nearby.", hint: "Move: WASD or arrows   Keep moving east" },
   chug:   { title: "Chug Off",       dur: 30, rule: "Mash SPACE to chug your beer. First to finish wins. Then everyone smashes their bottle over the winner's head. Winning is a mistake.", hint: "Mash SPACE (or tap ACT)" },
-  sort:   { title: "Sort-O-Matic",   dur: 28, rule: "Match the colours to the chutes. Lowest score gets recycled.", hint: "Chutes: A S D  (or J K L, or tap)" },
-  dark:   { title: "Last Bulb",      dur: 42, rule: "The bulbs are dying. When the lights go out, be standing under one that's still on. Something lives in the dark.", hint: "Move: WASD or arrows   Shove: SPACE   Flickering = doomed" }
+  sort:   { title: "Sort-O-Matic",   dur: 60, rule: "Match the colours to the chutes. Lowest score gets recycled.", hint: "Chutes: A S D  (or J K L, or tap)" },
+  dark:   { title: "Last Bulb",      dur: 80, rule: "The bulbs are dying. When the lights go out, be standing under one that's still on. Something lives in the dark.", hint: "Move: WASD or arrows   Shove: SPACE   Flickering = doomed" }
 };
 function mulberry(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function genMines(seed) {
@@ -49,7 +49,8 @@ function genDark(seed, dur) {
 const darkSafe = (cy, x, y) => cy.safe.some(b => (DARK_BULBS[b].x - x) ** 2 + (DARK_BULBS[b].y - y) ** 2 < cy.rad * cy.rad);
 const CHUG_GOAL = 45, NHAT = 15, NCOL = 12;
 const look = (v, max, d) => (Number.isInteger(v) && v >= 0 && v < max ? v : d);
-const tractorX = t => -90 + 11 * t + 0.17 * t * t;
+/* the tractor keeps its 55s pace scaled to the round length, so a longer round is a slower tractor */
+const tractorX = t => { t = t * 55 / GAMES.mines.dur; return -90 + 11 * t + 0.17 * t * t; };
 const ORDER_OVERRIDE = (process.env.MP_ORDER || "").split(",").filter(k => GAMES[k]);
 const rooms = new Map();
 
@@ -127,59 +128,23 @@ function startMatch(room) {
 }
 
 /* ---- anti-cheat for client-reported results (sniper shots, sort scores) ---- */
-const SN_BAND = { y0: 216, y1: 470 }, SN_EYE = [12.2, 4.75, (340 - 322) / 40];
-const SN_KINDS = [{ w: 54, h: 54, k: "crate" }, { w: 40, h: 40, k: "barrel" }, { w: 96, h: 30, k: "shelf" }, { w: 64, h: 44, k: "junk" }, { w: 50, h: 70, k: "stack" }, { w: 70, h: 34, k: "pallet" }];
-const SN_HH = { stack: 2.4, shelf: 1.7, pallet: 0.9, barrel: 1.3 };
-/* body points the client raycasts against: [height, sphere radius] */
-const SN_BODY = [[1.68, 0.4], [1.05, 0.55], [0.4, 0.45]];
 const SHOT_TOL = 40, POS_HIST_MS = 600;
-/* port of the obstacle generation in MODES.sniper (public/index.html); world boxes in metres */
-function genSniperObs(seed) {
-  const r = mulberry(seed), obs = []; let tries = 0;
-  while (obs.length < 17 && tries < 400) {
-    tries++;
-    const kd = SN_KINDS[Math.floor(r() * SN_KINDS.length)], x = 150 + r() * (700 - kd.w), y = SN_BAND.y0 + 30 + r() * (SN_BAND.y1 - SN_BAND.y0 - 60 - kd.h);
-    if (obs.some(o => x < o.x + o.w + 44 && x + kd.w > o.x - 44 && y < o.y + o.h + 44 && y + kd.h > o.y - 44)) continue;
-    obs.push({ x, y, w: kd.w, h: kd.h, k: kd.k, hh: SN_HH[kd.k] || 1.4 });
-  }
-  obs.forEach(o => { o.min = [(o.x - 480) / 40, 0, (o.y - 322) / 40]; o.max = [(o.x + o.w - 480) / 40, o.hh, (o.y + o.h - 322) / 40]; });
-  return obs;
-}
-/* slab test: does the segment a->b pass through the box before reaching b? */
-function segHitsBox(a, b, mn, mx) {
-  let t0 = 0, t1 = 1;
-  for (let i = 0; i < 3; i++) {
-    const d = b[i] - a[i];
-    if (Math.abs(d) < 1e-9) { if (a[i] < mn[i] || a[i] > mx[i]) return false; continue; }
-    let u = (mn[i] - a[i]) / d, v = (mx[i] - a[i]) / d;
-    if (u > v) { const w = u; u = v; v = w; }
-    if (u > t0) t0 = u;
-    if (v < t1) t1 = v;
-    if (t0 > t1) return false;
-  }
-  return t1 >= 0 && t0 < 0.999;
-}
-/* true if some part of a runner standing at (x, y) is visible from the tower eye */
-function runnerExposed(obs, x, y) {
-  const wx = (x - 480) / 40, wz = (y - 322) / 40;
-  return SN_BODY.some(([h, rad]) => [0, -0.6, 0.6].some(k => {
-    const pt = [wx, h, wz + k * rad];
-    return !obs.some(o => segHitsBox(SN_EYE, pt, o.min, o.max));
-  }));
-}
+/* Sniper Alley layout and line of sight: the same file the browser uses (public/js/shared/sniperlay.js) */
+let SNL = null;
+const snlReady = import("./public/js/shared/sniperlay.js").then(m => { SNL = m; });
 function trackPos(p) {
   const t = now();
   if (!p.hist) p.hist = [];
-  p.hist.push({ t, x: p.x, y: p.y });
+  p.hist.push({ t, x: p.x, y: p.y, c: !!p.crouch });
   while (p.hist.length && t - p.hist[0].t > POS_HIST_MS) p.hist.shift();
 }
 /* a shot at target o, reported at (x, y), is accepted if some recent position of o is near the
    reported point and exposed to the tower (allows for latency between the sniper's view and ours) */
 function shotPlausible(mini, o, x, y) {
   if (!isFinite(x) || !isFinite(y)) return false;
-  if (!mini.obs) mini.obs = genSniperObs(mini.seed);
-  const t = now(), cand = [{ x: o.x, y: o.y }].concat((o.hist || []).filter(h => t - h.t <= POS_HIST_MS));
-  return cand.some(c => Math.hypot(c.x - x, c.y - y) <= SHOT_TOL && runnerExposed(mini.obs, c.x, c.y));
+  if (!mini.obs) mini.obs = SNL.genObs(mulberry(mini.seed));
+  const t = now(), cand = [{ x: o.x, y: o.y, c: !!o.crouch }].concat((o.hist || []).filter(h => t - h.t <= POS_HIST_MS));
+  return cand.some(c => Math.hypot(c.x - x, c.y - y) <= SHOT_TOL && SNL.seen(mini.obs, c.x, c.y, c.c));
 }
 /* sort: an item can be sorted once it is inside the press zone (x <= 940); mirrors MODES.sort */
 function sortReachable(mini, tSec) {
@@ -202,7 +167,7 @@ function startMini(room) {
   const g = room.order[room.idx], def = GAMES[g], n = room.players.length;
   const sp = spawns(g, n), startAt = NOT_YET;
   room.phase = "mini";
-  room.players.forEach((p, i) => { p.ready = !!p.bot || !p.connected; p.alive = p.connected; p.out = false; p.deathAt = null; p.s = 0; p.x = sp[i].x; p.y = sp[i].y; p.air = 0; p.face = 1; p.lastShove = 0; p.stage = 0; p.inv = 0; p.chug = 0; p.lastTap = 0; if (p.bot) p.ai = botInit(def); });
+  room.players.forEach((p, i) => { p.ready = !!p.bot || !p.connected; p.crouch = false; p.alive = p.connected; p.out = false; p.deathAt = null; p.s = 0; p.x = sp[i].x; p.y = sp[i].y; p.air = 0; p.face = 1; p.lastShove = 0; p.stage = 0; p.inv = 0; p.chug = 0; p.lastTap = 0; if (p.bot) p.ai = botInit(def); });
   const mini = { brief: true, briefAt: now(), g, seed: rnd(2147483647), startAt, dur: def.dur, over: false, endTimer: null, deaths: [], holder: null, fuseEnd: 0, fuseLen: 12000, graceUntil: 0, won: -1, sniper: -1, aim: { x: 480, y: 340 }, lastShot: 0 };
   if (g === "mines") mini.mines = genMines(mini.seed);
   if (g === "sniper") { const c = room.players.filter(p => p.alive); mini.sniper = c.length ? c[rnd(c.length)].id : 0; }
@@ -241,7 +206,7 @@ function checkReady(room) {
 }
 
 /* ---------- bots (see bots.js) ---------- */
-const { botInit, botTick } = require("./bots")({ killPlayer, broadcast, checkEnd, declareWin, now, rnd, mulberry, CHUG_GOAL, GAMES, genDark, darkSafe, DARK_BULBS });
+const { botInit, botTick } = require("./bots")({ killPlayer, broadcast, checkEnd, declareWin, now, rnd, mulberry, CHUG_GOAL, GAMES, snl: () => SNL, genDark, darkSafe, DARK_BULBS });
 function killPlayer(room, p, cause, silent) {
   const mini = room.mini;
   if (!p.alive && !silent) return;
@@ -371,7 +336,7 @@ function tickRoom(room) {
     room.players.forEach(p => { if (p.alive && p.x < fx) hurt(room, p, "mow"); });
   }
   if (room.players.some(p => p.bot)) botTick(room, TICK_MS / 1000);
-  const snap = { t: "snap", p: room.players.map(p => [p.id, Math.round(p.x), Math.round(p.y), p.air, p.face, p.s, p.out ? 2 : p.alive ? 1 : 0, p.stage | 0]), now: t };
+  const snap = { t: "snap", p: room.players.map(p => [p.id, Math.round(p.x), Math.round(p.y), p.air, p.face, p.s, p.out ? 2 : p.alive ? 1 : 0, p.stage | 0, p.crouch ? 1 : 0]), now: t };
   if (mini.g === "barrel") snap.b = { h: mini.holder, fe: mini.fuseEnd };
   if (mini.g === "chug") snap.b = { c: room.players.map(p => p.chug | 0), w: mini.won };
   if (mini.g === "sniper") snap.b = { ax: Math.round(mini.aim.x), ay: Math.round(mini.aim.y) };
@@ -442,9 +407,9 @@ function onMessage(ws, raw) {
     if (b) { reindex(room, x => x !== b); pushRoom(room); }
   } else if (m.t === "pos" && playing && p.alive) {
     const x = +m.x, y = +m.y;
-    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-40, Math.min(1000, x)); p.y = Math.max(0, Math.min(540, y)); if (mini.g === "sniper") trackPos(p); }
-    p.air = m.a ? 1 : 0; p.face = m.f < 0 ? -1 : 1;
-    if (mini.g === "sniper" && p.id === mini.sniper && isFinite(+m.ax) && isFinite(+m.ay)) mini.aim = { x: Math.max(0, Math.min(960, +m.ax)), y: Math.max(0, Math.min(540, +m.ay)) };
+    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-40, Math.min(mini.g === "sniper" ? SNL.SN.X1 + 40 : 1000, x)); p.y = Math.max(0, Math.min(540, y)); if (mini.g === "sniper") trackPos(p); }
+    p.air = m.a ? 1 : 0; p.face = m.f < 0 ? -1 : 1; p.crouch = mini.g === "sniper" && !!m.c;
+    if (mini.g === "sniper" && p.id === mini.sniper && isFinite(+m.ax) && isFinite(+m.ay)) mini.aim = { x: Math.max(0, Math.min(SNL.SN.TX, +m.ax)), y: Math.max(0, Math.min(540, +m.ay)) };
     if (mini.g === "sort" && isFinite(+m.s)) p.s = sortScore(mini, p, +m.s);
   } else if (m.t === "chug" && playing && mini.g === "chug" && p.alive && mini.won < 0 && now() >= mini.startAt && now() - p.lastTap >= 45) {
     p.lastTap = now(); p.chug++;
@@ -452,12 +417,12 @@ function onMessage(ws, raw) {
   } else if (m.t === "die" && playing && p.alive && now() >= mini.startAt - 300) {
     const ok = { press: ["squish"], belt: ["shred"], laser: ["laser"], dark: ["dark"] }[mini.g];
     if (ok && ok.includes(m.cause)) killPlayer(room, p, m.cause);
-  } else if (m.t === "shoot" && playing && mini.g === "sniper" && p.id === mini.sniper && p.alive && now() >= mini.startAt && now() - mini.lastShot > 1000) {
+  } else if (m.t === "shoot" && playing && mini.g === "sniper" && p.id === mini.sniper && p.alive && now() >= mini.startAt + SNL.SN.GRACE * 1000 && now() - mini.lastShot > 1000) {
     mini.lastShot = now();
     const ids = Array.isArray(m.ids) ? m.ids.slice(0, 1) : [];
     broadcast(room, { t: "ev", k: "shot", x: Math.round(+m.x) || 0, y: Math.round(+m.y) || 0 });
     ids.forEach(id => { const o = room.players[id | 0]; if (o && o.alive && !o.out && o.id !== mini.sniper && shotPlausible(mini, o, +m.x, +m.y)) killPlayer(room, o, "shot"); });
-  } else if (m.t === "escape" && playing && mini.g === "sniper" && p.alive && !p.out && p.id !== mini.sniper && p.x > 860 && now() >= mini.startAt) {
+  } else if (m.t === "escape" && playing && mini.g === "sniper" && p.alive && !p.out && p.id !== mini.sniper && p.x > SNL.SN.DOOR.x - 40 && now() >= mini.startAt) {
     p.out = true;
     broadcast(room, { t: "ev", k: "escaped", id: p.id });
     checkEnd(room);
@@ -526,4 +491,4 @@ setInterval(() => {
   });
 }, 60000);
 
-server.listen(PORT, () => console.log("Death Party listening on " + PORT));
+snlReady.then(() => server.listen(PORT, () => console.log("Death Party listening on " + PORT)));
