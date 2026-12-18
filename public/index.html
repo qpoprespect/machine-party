@@ -1153,10 +1153,10 @@ function animWorker(gm,p,w,z,dt){
   p.amp+=((p.mv?1:0)-p.amp)*Math.min(1,dt*10);p.mv=false;A=p.amp;
   var step=Math.floor(ph/Math.PI);
   if(p.sit||p.slump){
-    var drop=-(w.hipH-.5);w.legL.visible=w.legR.visible=true;w.stumps.visible=false;
+    var drop=-(w.hipH-.64);w.legL.visible=w.legR.visible=true;w.stumps.visible=false;
     w.legL.rotation.x=w.legR.rotation.x=-1.5;w.shinL.rotation.x=w.shinR.rotation.x=1.5;w.legL.rotation.z=.08;w.legR.rotation.z=-.08;
-    w.bob.position.y+=(drop-w.bob.position.y)*k;w.bob.position.z+=(.1-w.bob.position.z)*k;w.bob.rotation.y*=.8;w.bob.rotation.z*=.8;
-    if(p.slump){w.bob.rotation.x+=(-.42-w.bob.rotation.x)*Math.min(1,dt*4);w.armL.rotation.x=w.armR.rotation.x=.15;w.armL.rotation.z=.25;w.armR.rotation.z=-.25;w.head.position.y=1.5}
+    w.bob.position.y+=(drop-w.bob.position.y)*k;w.bob.position.z+=(.02-w.bob.position.z)*k;w.bob.rotation.y*=.8;w.bob.rotation.z*=.8;
+    if(p.slump){w.bob.rotation.x+=(-.2-w.bob.rotation.x)*Math.min(1,dt*4);w.armL.rotation.x=w.armR.rotation.x=.15;w.armL.rotation.z=.25;w.armR.rotation.z=-.25;w.head.position.y=1.5}
     else{var br=Math.sin(gm.anim*1.7+p.id)*.015;w.bob.rotation.x+=(.04+br-w.bob.rotation.x)*k;w.armL.rotation.x=w.armR.rotation.x=-1.15;w.armL.rotation.z=.18;w.armR.rotation.z=-.18;w.head.position.y=1.62}
     return}
   if(st>=1){
