@@ -381,6 +381,8 @@ saveNow();S.hat=SAVE.hat;S.col=SAVE.col;S.bio=SAVE.bio;
 function award(id){
   if(SAVE.got[id])return;var a=ACH.filter(function(x){return x.id===id})[0];if(!a)return;
   SAVE.got[id]=true;SAVE.pend.push(id);saveNow();
+  /* say it in the game right away; the full list still shows on the final screen */
+  if(G&&!G.dead){(G.achv=G.achv||[]).push({name:a.name,reward:a.hat!=null?HATN[a.hat]+" hat":COLN[a.col]+" colour",life:5});try{SFX.achv()}catch(e){}}
 }
 function takeUnlocks(){var l=SAVE.pend.map(function(id){var a=ACH.filter(function(x){return x.id===id})[0];return{name:a.name,desc:a.desc,reward:a.hat!=null?HATN[a.hat]+" hat":COLN[a.col]+" colour"}});SAVE.pend=[];saveNow();return l}
 function bump(stat){SAVE.stats[stat]=(SAVE.stats[stat]|0)+1;saveNow();ACH.forEach(function(a){if(a.of===stat&&SAVE.stats[stat]>=a.n)award(a.id)})}
@@ -1483,6 +1485,11 @@ function makeGame(m){
     c.drawImage(VIG(),0,0,W,H);
     if(gm.flash>0){c.fillStyle="rgba(255,240,200,"+gm.flash+")";c.fillRect(0,0,W,H)}
     hud(c,gm);
+    /* achievement banner: drawn last so the results table can't cover it */
+    if(gm.achv&&gm.achv.length){var av=gm.achv[0];av.life-=gm.dtLast;if(av.life<=0)gm.achv.shift();else{
+      c.save();c.globalAlpha=Math.min(1,av.life*2,(5-av.life)*4);c.fillStyle="rgba(10,8,4,.88)";c.fillRect(W/2-260,H-150,520,62);c.strokeStyle="#f2c230";c.lineWidth=3;c.strokeRect(W/2-260,H-150,520,62);
+      c.textAlign="center";c.fillStyle="#f2c230";c.font="22px 'Black Ops One',Impact,sans-serif";c.fillText("ACHIEVEMENT: "+av.name.toUpperCase(),W/2,H-124);
+      c.fillStyle="#d9d2bd";c.font="700 18px 'Barlow Condensed',sans-serif";c.fillText("Unlocked the "+av.reward+" - pick it in Customize",W/2,H-100);c.restore()}}
   };
   return gm;
 }
