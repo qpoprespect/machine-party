@@ -2149,6 +2149,11 @@ MODES.roulette=function(gm){
       gp.copy(pw(holder)).add(toward(holder).multiplyScalar(.5));gp.y=1.3;gun.position.copy(gp);
     },
     update:function(){},
+    /* over your own shoulder: close behind your seat, looking down across the table */
+    camera:function(cam,t){var sk=gm.shake*.035,v=pw(me.id),l=Math.hypot(v.x/5.75,v.z/3.75)||1,ux=v.x/5.75/l,uz=v.z/3.75/l;
+      cam.fov=52;cam.updateProjectionMatrix();
+      cam.position.set(v.x+ux*3.2+(Math.random()-.5)*sk,6.6+(Math.random()-.5)*sk,v.z+uz*3.2*.8);
+      cam.lookAt(v.x*.12,.9,v.z*.12);return true},
     onKey:function(k){var d=parseInt(k,10);if(d>=1&&d<=5&&gm.P[d-1])fire(d-1)},
     action:function(){fire(me.id)},
     pdown:function(e){var r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height,best=null,bd=1e9;
