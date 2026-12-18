@@ -294,6 +294,7 @@ function pickHolder(room) {
   mini.graceUntil = now() + 1500;
 }
 
+const PTS = 50; /* points per player you outlasted; last place scores nothing */
 function endMini(room) {
   const mini = room.mini;
   if (!mini || mini.over) return;
@@ -318,7 +319,7 @@ function endMini(room) {
   let before = 0;
   const gain = {};
   groups.forEach(gr => { gr.forEach(p => { gain[p.id] = before; }); before += gr.length; });
-  room.players.forEach(p => { if (p.alive) gain[p.id] = dead.length; if (gain[p.id] == null) gain[p.id] = 0; p.total += gain[p.id]; });
+  room.players.forEach(p => { if (p.alive) gain[p.id] = dead.length; if (gain[p.id] == null) gain[p.id] = 0; gain[p.id] *= PTS; p.total += gain[p.id]; });
   const rows = room.players.map(p => ({ id: p.id, gain: gain[p.id], total: p.total, alive: p.alive }));
   mini.results = { t: "results", g: mini.g, title: GAMES[mini.g].title, rows, idx: room.idx, total: room.order.length, nextIn: RESULTS_MS };
   room.phase = "results";
