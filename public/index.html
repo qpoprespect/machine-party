@@ -1069,19 +1069,20 @@ function buildJan(col,hat,num,bio){
     var lw=meshPt("LW"),lg=meshPt("LG");if(lw&&lg)gripOff.lerp(lg.sub(lw),.35);
     if(w.pose.kind==="smoke"){var hc=meshPt("HD");if(hc)headC=headC?headC.lerp(hc,.5):hc}}
   function arm(sideName,pr,hang,sd){
-    var Dp=Q(pr,new THREE.Quaternion()).multiply(qa.setFromAxisAngle(az,hang)).clone(),Df=qb.setFromAxisAngle(ax,-.3).clone().multiply(Dp),pz=w.pose,m=pz?pz.m:0;
+    var Dp=Q(pr,new THREE.Quaternion()).multiply(qa.setFromAxisAngle(az,hang)).clone(),Df=qb.setFromAxisAngle(ax,w.limp?0:-.3).clone().multiply(Dp),pz=w.pose,m=pz?pz.m:0;
     if(m>0.001){var T=w._ik?w._ik[sideName]:poseT(pz.kind,sd,pz.e||0);
       if(T){Dp.slerp(new THREE.Quaternion().setFromUnitVectors(rdir[sideName+"Arm"],T[0].normalize()),m);Df.slerp(new THREE.Quaternion().setFromUnitVectors(rdir[sideName+"ForeArm"],T[1].normalize()),m)}}
     setB(sideName+"Arm",Dp);setB(sideName+"ForeArm",Df)}
   function sync(){
     limb("Right",legL,shinL);limb("Left",legR,shinR);
     B.Hips.updateMatrixWorld(true);ikTargets();
-    arm("Right",armL,.72,-1);arm("Left",armR,-.72,1);
+    var hg_=w.limp?.28:.72;arm("Right",armL,hg_,-1);arm("Left",armR,-hg_,1);
     setB("Head",qc.setFromAxisAngle(ax,.15+(w.pose?w.pose.m*.22:0)).clone());
     B.Hips.updateMatrixWorld(true);
     var hq=relQ(B.Head,mg),hp=new THREE.Vector3().setFromMatrixPosition(B.Head.matrixWorld);bob.worldToLocal(hp);
     if(w.hg){w.hg.position.copy(hp);w.hg.quaternion.copy(hq)}
     if(w.sg){w.sg.position.copy(hp);w.sg.quaternion.copy(hq)}
+    if(w.bg){w.bg.position.copy(hp);w.bg.quaternion.copy(hq)}
     if(w.hat){w.hat.position.copy(hp).add(new THREE.Vector3(0,.12,.01).applyQuaternion(hq));w.hat.quaternion.copy(hq)}
     measure();
     if(w.arms&&skin){w.arms.forEach(function(o){var wp=meshPt(o.sd==="Left"?"LW":"RW");if(!wp)return;
@@ -1111,6 +1112,14 @@ function buildJan(col,hat,num,bio){
       root.add(ag);w.arms.push({g:ag,sd:sd})});
   };
   w.sync=sync;
+  w.bagOn=function(){if(w.bg)return;var g=new THREE.Group(),bm=new THREE.MeshLambertMaterial({color:0x7a5c38,emissive:0x44301a,flatShading:true});
+    var sk=new THREE.Mesh(new THREE.SphereGeometry(.17,9,7),bm);sk.scale.set(1,1.18,1.05);sk.position.set(0,.11,.005);g.add(sk);
+    var nk=new THREE.Mesh(new THREE.CylinderGeometry(.085,.1,.08,8),bm);nk.position.y=-.03;g.add(nk);
+    var rp=new THREE.Mesh(new THREE.TorusGeometry(.083,.012,5,12),new THREE.MeshLambertMaterial({color:0x2a1c10}));rp.rotation.x=Math.PI/2;rp.position.y=-.015;g.add(rp);
+    var tp=new THREE.Mesh(new THREE.ConeGeometry(.045,.09,5),bm);tp.position.y=.31;g.add(tp);
+    bob.add(g);w.bg=g;if(w.hat)w.hat.visible=false;sync()};
+  w.bagOff=function(){if(!w.bg)return;bob.remove(w.bg);w.bg=null;if(w.hat&&!w.sg)w.hat.visible=true};
+  w.char=function(){mg.traverse(function(o){if(o.isSkinnedMesh&&o.material){o.material.color.setHex(0x2c2420);if(o.material.emissive)o.material.emissive.setHex(0x1c0600)}})};
   w.skinHex=SKINC[skinI];w.hairHex=HAIRC[hairI];
   w.handW=function(side){var p=meshPt(side==="Left"?"LW":"RW");return p?mg.localToWorld(p.clone()):null};
   w.headW=function(){var v=new THREE.Vector3();B.Head.getWorldPosition(v);return v};
@@ -2269,7 +2278,7 @@ MODES.yard=function(gm){
 
 /* ---- Execution Chair ---- */
 MODES.chair=function(gm){
-  var me=gm.self,sitter=gm.sitter,phase="pull",burned=[0,0,0,0,0],sitAt=0,busy=false,aimL=-1,friedId=-1,fryAt=-9,marks=[],lv=[],CZ=-.55,tank=null,tankL=null,bodies=[],bubbles=[];
+  var me=gm.self,sitter=gm.sitter,phase="pull",burned=[0,0,0,0,0],sitAt=0,busy=false,aimL=-1,friedId=-1,fryAt=-9,marks=[],lv=[],CZ=-.55,tank=null,tankL=null,bodies=[],bubbles=[],bagId=-1;
   function pw(id){var p=gm.P[id];return p?new THREE.Vector3(wx(p.x),0,wz(p.y)):new THREE.Vector3()}
   function canAct(){return gm.phase==="play"&&me.alive&&sitter===me.id&&!busy&&gm.anim>=sitAt+1.8}
   function act(i){if(!canAct())return;
@@ -2280,7 +2289,7 @@ MODES.chair=function(gm){
     var p=gm.P[id];if(!p||p.inTank)return;p.inTank=true;p.keepBody=false;if(friedId===id)friedId=-1;
     gm.decals.push({k:"scorch",x:480,y:300});
     var w=buildWorker(p.col,p.hat,0,p.bio),k=bodies.length,fk={amp:0,walk:0,mv:false,stage:0,id:k,sit:false,slump:false},g=new THREE.Group();
-    animWorker(gm,fk,w,0,.05);w.root.rotation.x=-Math.PI/2;w.root.position.set(0,0,0);g.add(w.root);
+    w.limp=true;animWorker(gm,fk,w,0,.05);if(w.char)w.char();if(w.bagOn)w.bagOn();w.root.rotation.x=-Math.PI/2;w.root.position.set(0,0,0);g.add(w.root);
     g.position.set((Math.random()-.5)*.5,.16+k*.3,(Math.random()-.5)*.4);g.rotation.y=k*1.25+(Math.random()-.5)*.8;tank.add(g);
     bodies.push({w:w,g:g});
     SFX.zap&&SFX.zap();gm.flash=Math.max(gm.flash,.25)}
@@ -2308,6 +2317,8 @@ MODES.chair=function(gm){
     onEC:function(e){
       if(e.k==="ecsit"){
         if(friedId>=0&&gm.P[friedId]&&friedId!==e.id)toTank(friedId);
+        if(bagId>=0&&bagId!==e.id&&bagId!==friedId&&gm.P[bagId]&&gm.P[bagId].mesh.bagOff)gm.P[bagId].mesh.bagOff();
+        if(gm.P[e.id]&&gm.P[e.id].mesh.bagOn){gm.P[e.id].mesh.bagOn();bagId=e.id}
         sitter=e.id;gm.sitter=e.id;phase="pull";burned=e.burned.map(function(b){return b?1:0});sitAt=gm.anim;busy=false;aimL=-1;
         lv.forEach(function(l,i){l.t=burned[i]?1.25:0;l.led.material.color.setHex(burned[i]?0x220808:0xff9a2a)})}
       else if(e.k==="ecaim"){busy=true;aimL=e.lever;lv[e.lever].t=.55;SFX.cock()}
@@ -2317,7 +2328,7 @@ MODES.chair=function(gm){
     },
     onFry:function(p,x,y){
       setTimeout(function(){if(!gm.dead)toTank(p.id)},2600);
-      p.keepBody=true;p.slump=true;p.sit=false;friedId=p.id;fryAt=gm.anim;
+      p.keepBody=true;p.slump=true;p.sit=false;friedId=p.id;fryAt=gm.anim;if(p.mesh.char)p.mesh.char();if(p.mesh.bagOn)p.mesh.bagOn();
       for(var i=0;i<26;i++){var a=Math.random()*6.3,sp=60+Math.random()*220;gm.parts.push({k:i%2?"bolt":"spark",x:480,y:300,z:40+Math.random()*50,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp*.6,vz:90+Math.random()*260,life:.7+Math.random()*.6,r:Math.random()*6,vr:(Math.random()-.5)*20,c:pick([0xbfe6ff,0xffffff,0x7ab8ff])})}
       gm.decals.push({k:"scorch",x:480,y:300});
     },
