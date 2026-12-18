@@ -2279,9 +2279,10 @@ MODES.chair=function(gm){
   function toTank(id){
     var p=gm.P[id];if(!p||p.inTank)return;p.inTank=true;p.keepBody=false;if(friedId===id)friedId=-1;
     gm.decals.push({k:"scorch",x:480,y:300});
-    var w=buildWorker(p.col,p.hat,0,p.bio),k=bodies.length,fk={amp:0,walk:0,mv:false,stage:0,id:k,sit:false,slump:false};
-    w.root.scale.setScalar(.6);animWorker(gm,fk,w,0,.05);var halo=new THREE.Mesh(new THREE.SphereGeometry(1.0,10,8),new THREE.MeshBasicMaterial({color:0x9ae0ff,transparent:true,opacity:.22,depthWrite:false,blending:THREE.AdditiveBlending}));halo.position.y=1.0;halo.scale.set(.75,1.3,.75);w.root.add(halo);
-    w.root.position.set((k%2?.3:-.3),.55+Math.floor(k/2)*1.6,(k%2?-.1:.15));tank.add(w.root);bodies.push({w:w,k:k,y:w.root.position.y,ph:Math.random()*6});
+    var w=buildWorker(p.col,p.hat,0,p.bio),k=bodies.length,fk={amp:0,walk:0,mv:false,stage:0,id:k,sit:false,slump:false},g=new THREE.Group();
+    animWorker(gm,fk,w,0,.05);w.root.rotation.x=-Math.PI/2;w.root.position.set(0,0,0);g.add(w.root);
+    g.position.set((Math.random()-.5)*.5,.16+k*.3,(Math.random()-.5)*.4);g.rotation.y=k*1.25+(Math.random()-.5)*.8;tank.add(g);
+    bodies.push({w:w,g:g});
     SFX.zap&&SFX.zap();gm.flash=Math.max(gm.flash,.25)}
   function numTx(n){return tex("ecn"+n,32,32,function(c,w,h){c.clearRect(0,0,w,h);c.fillStyle="#f2c230";c.font="bold 26px Impact,sans-serif";c.textAlign="center";c.fillText(String(n),w/2,h-6)})}
   return{
@@ -2290,14 +2291,9 @@ MODES.chair=function(gm){
       cam.position.set((Math.random()-.5)*sk,8.6+(Math.random()-.5)*sk,8.6);cam.lookAt(0,1.3,-2.6);return true},
     build:function(scene){
       face();var iron=L(0x3a3e40),brass=L(0xc9a44a),dk=L(0x111313);
-      /* the jar at the side: every body the chair makes goes in here, glowing */
-      tank=new THREE.Group();tank.position.set(-6.9,0,-3.4);scene.add(tank);
-      var glass=new THREE.Mesh(new THREE.CylinderGeometry(1.0,1.0,3.9,16,1,true),new THREE.MeshBasicMaterial({color:0x7ad8ff,transparent:true,opacity:.2,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending}));glass.position.y=2.15;tank.add(glass);
-      var liq=new THREE.Mesh(new THREE.CylinderGeometry(.97,.97,3.6,16),new THREE.MeshBasicMaterial({color:0x2a6a9a,transparent:true,opacity:.28,depthWrite:false}));liq.position.y=2.05;tank.add(liq);
-      cyl(1.15,1.2,.3,16,iron,0,.15,0,tank);cyl(1.1,1.1,.22,16,iron,0,4.2,0,tank);[0,1,2,3].forEach(function(k){var a=k*1.571+.7;cyl(.07,.07,3.9,6,iron,Math.cos(a)*1.02,2.15,Math.sin(a)*1.02,tank)});
-      for(var bi=0;bi<3;bi++){var bt=new THREE.Mesh(new THREE.TorusGeometry(1.03,.05,5,18),iron);bt.rotation.x=Math.PI/2;bt.position.y=.9+bi*1.3;tank.add(bt)}
-      tankL=new THREE.PointLight(0x6ac8ff,30,11,2);tankL.position.set(-6.9,2.2,-2.4);scene.add(tankL);
-      for(var bu=0;bu<14;bu++){var bm=new THREE.Mesh(new THREE.SphereGeometry(.05+Math.random()*.05,5,4),new THREE.MeshBasicMaterial({color:0xcff4ff,transparent:true,opacity:.6}));bm.position.set((Math.random()-.5)*1.4,.4+Math.random()*3.4,(Math.random()-.5)*1.4);tank.add(bm);bubbles.push({m:bm,s:.4+Math.random()*.6})}
+      /* the pile of the fried, by the left wall */
+      tank=new THREE.Group();tank.position.set(-6.3,0,-3.3);scene.add(tank);
+      tankL=new THREE.PointLight(0x6ac8ff,0,9,2);tankL.position.set(-6.3,1.2,-3.0);scene.add(tankL);
       for(var i=0;i<5;i++){var x=(i-2)*1.9,g=new THREE.Group();g.position.set(x,2.2,-6.0);
         var arm=cyl(.075,.075,1.0,6,iron,0,.5,0,g),grip=cyl(.1,.1,.4,8,L(0x5a3a1c),0,.82,0,g),ring=new THREE.Mesh(new THREE.TorusGeometry(.13,.035,6,10),iron);ring.position.y=1.1;g.add(ring);
         bx(.55,.55,.18,dk,0,0,0,scene).position.set(x,2.2,-6.1);cyl(.2,.24,.1,8,iron,0,0,0,scene).position.set(x,2.2,-5.98);
@@ -2327,10 +2323,8 @@ MODES.chair=function(gm){
     },
     render:function(t,dt){
       face();
-      var zz=bodies.length;if(tankL)tankL.intensity=(24+zz*16)*(.8+Math.random()*.4)*(Math.sin(gm.anim*23)>.9?1.6:1);
-      bodies.forEach(function(o,i){var r=o.w.root;r.position.y=o.y+Math.sin(gm.anim*1.2+o.ph)*.09;r.rotation.y+=dt*.5;r.rotation.z=Math.sin(gm.anim*.9+o.ph)*.12;
-        if(Math.random()<.04)gm.parts.push({k:"spark",x:480-5.9*40,y:322-3.4*40,z:50+Math.random()*60,vx:(Math.random()-.5)*40,vy:(Math.random()-.5)*30,vz:60,life:.35,r:0,vr:0,c:0xbfe6ff})});
-      bubbles.forEach(function(b){b.m.position.y+=b.s*dt;if(b.m.position.y>3.9)b.m.position.y=.3});
+      if(tankL)tankL.intensity=bodies.length*(Math.random()<.08?9:2);
+      if(bodies.length&&Math.random()<.03)gm.parts.push({k:"spark",x:480-6.3*40+(Math.random()-.5)*50,y:322-3.3*40,z:20+bodies.length*10,vx:(Math.random()-.5)*40,vy:(Math.random()-.5)*30,vz:50,life:.3,r:0,vr:0,c:0xbfe6ff});
       lv.forEach(function(l){l.r+=(l.t-l.r)*Math.min(1,dt*7);l.g.rotation.x=l.r;if(l.t===0)l.led.material.color.setHex(0xff9a2a)});
       var seated=friedId>=0?friedId:sitter;
       Object.keys(gm.P).forEach(function(k){var p=gm.P[k];p.sit=(+k===sitter&&p.alive);
