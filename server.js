@@ -18,7 +18,7 @@ const GAMES = {
   belt:   { title: "Shredder Belt",  dur: 80, rule: "The belt only goes one way. Shove people. Stay out of the shredder.", hint: "Move: WASD or arrows   Shove: SPACE" },
   laser:  { title: "Spin Cycle",     dur: 75, rule: "Something is spinning and it is not friendly. Jump it.", hint: "Move: WASD or arrows   Jump: SPACE" },
   barrel: { title: "Hot Barrel",     dur: 120, rule: "Whoever holds the barrel when it pops is done. Touch someone to pass it.", hint: "Move: WASD or arrows" },
-  sniper: { title: "Sniper Alley",   dur: 100, rule: "One of you is the sniper in the nest over the far door. Everyone else runs for that door. Walls always hide you; low junk only hides you if you crouch.", hint: "Run: WASD   Crouch: C   Sniper: mouse to aim, click to fire, Z to scope" },
+  sniper: { title: "Sniper Alley",   dur: 80, rule: "One of you is the sniper in the nest over the far door. Everyone else runs for that door. Walls always hide you; low junk only hides you if you crouch.", hint: "Run: WASD   Crouch: C   Sniper: mouse to aim, click to fire, Z to scope" },
   mines:  { title: "Dead Ground",    dur: 100, rule: "A minefield. Your sonar pings every 2 seconds. A shredder tractor is coming. Lose your legs once, you crawl. Twice, you're done. Mines hurt everyone nearby.", hint: "Move: WASD or arrows   Keep moving east" },
   chug:   { title: "Chug Off",       dur: 30, rule: "Mash SPACE to chug your beer. First to finish wins. Then everyone smashes their bottle over the winner's head. Winning is a mistake.", hint: "Mash SPACE (or tap ACT)" },
   sort:   { title: "Sort-O-Matic",   dur: 60, rule: "Match the colours to the chutes. Lowest score gets recycled.", hint: "Chutes: A S D  (or J K L, or tap)" },

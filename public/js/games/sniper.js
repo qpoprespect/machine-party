@@ -7,15 +7,16 @@ import {tx} from "../net.js";
 import {cv,keys,touch} from "../runtime.js";
 import {R3,wx,wz,tex,T_hazard,T_wood,T_metal,L,bx,cyl} from "../gl.js";
 import {MODES} from "../modes.js";
-import {SN,genObs,body,EYE as SEYE} from "../shared/sniperlay.js";
+import {SN,genObs,body,ARCHES,EYE as SEYE} from "../shared/sniperlay.js";
 MODES.sniper=function(gm){
   /* layout shared with the server: public/js/shared/sniperlay.js */
   var BAND={x0:SN.X0,x1:SN.X1,y0:SN.Y0,y1:SN.Y1},SNX=SN.TX,SNY=SN.TY,DOOR=SN.DOOR;
   var r=rng(gm.seed),obs=genObs(r),isSn=gm.self.id===gm.sniper;
   obs.forEach(function(o){o.box=new THREE.Box3(new THREE.Vector3(wx(o.x),0,wz(o.y)),new THREE.Vector3(wx(o.x+o.w),o.hh,wz(o.y+o.h)))});
+  var archB=ARCHES.map(function(a){return new THREE.Box3(new THREE.Vector3(a.min[0],a.min[1],a.min[2]),new THREE.Vector3(a.max[0],a.max[1],a.max[2]))});
   var EYE=new THREE.Vector3(SEYE[0],SEYE[1],SEYE[2]),MUZ=new THREE.Vector3(SEYE[0]-.9,SEYE[1]-.75,SEYE[2]);
   var crouchT=false,camP=null,camL=null,spot=null,spotT=null;
-  var yaw=0,pitch=-.2,fov=62,scoped=false,lock=false,lockTried=false;
+  var yaw=0,pitch=-.3,fov=62,scoped=false,lock=false,lockTried=false;
   var aim={x:480,y:340},reload=0,tracer=0,tr=null,dot,line,lineGeo,trM,rifle=null;
   var ray=new THREE.Ray(),tmp=new THREE.Vector3(),tmp2=new THREE.Vector3(),sph=new THREE.Sphere();
   function view(t){var f=fov/62;return{y:yaw+Math.sin(t*1.3)*.0016*f+Math.sin(t*.7)*.0012*f,p:pitch+Math.sin(t*1.9)*.0014*f}}
@@ -40,12 +41,14 @@ MODES.sniper=function(gm){
     noLabels:isSn,
     camera:function(cam,t){
       if(!isSn){
-        /* low chase camera behind the runner, looking down the alley at the door */
+        /* high three-quarter camera behind the runner, like Dead Ground: you run up the screen toward the nest */
         var me=gm.self,px=wx(me.x),pz=wz(me.y),mid=wz((BAND.y0+BAND.y1)/2),cr=me.crouch?1:0,sk=gm.shake*.03;
-        var want=new THREE.Vector3(px-5.4,3.1-cr*.7,pz*.75+mid*.25),look=new THREE.Vector3(px+6,1.15-cr*.35,pz*.9+mid*.1);
+        var want=new THREE.Vector3(px-5,9.6-cr*.5,pz*.35+mid*.65),look=new THREE.Vector3(px+3.4,0,pz*.5+mid*.5);
         if(!camP){camP=want.clone();camL=look.clone()}
         var k=Math.min(1,gm.dtLast*6);camP.lerp(want,k);camL.lerp(look,k);
-        if(cam.fov!==58){cam.fov=58;cam.updateProjectionMatrix()}
+        if(cam.fov!==50){cam.fov=50;cam.updateProjectionMatrix()}
+        /* arches between the camera and you go see-through */
+        var ar=gm.env&&gm.env.arches;if(ar)ar.forEach(function(a){var o=(a.x>camP.x-1&&a.x<px+2.5)?.18:1;a.m.opacity+=(o-a.m.opacity)*Math.min(1,gm.dtLast*8);a.m.depthWrite=a.m.opacity>.9});
         cam.position.set(camP.x+(Math.random()-.5)*sk,camP.y+(Math.random()-.5)*sk,camP.z);cam.lookAt(camL);return true}
       var tf=scoped?13:62;fov+=(tf-fov)*Math.min(1,gm.dtLast*10);
       if(Math.abs(cam.fov-fov)>.05){cam.fov=fov;cam.updateProjectionMatrix()}
@@ -79,6 +82,7 @@ MODES.sniper=function(gm){
       var px=aim.x,py=aim.y;
       if(best){
         var blocked=false;obs.forEach(function(o){var h=ray.intersectBox(o.box,tgt);if(h&&EYE.distanceTo(tgt)<bt-.05)blocked=true});
+        archB.forEach(function(b){var h=ray.intersectBox(b,tgt);if(h&&EYE.distanceTo(tgt)<bt-.05)blocked=true});
         if(blocked)best=null;else{px=best.x;py=best.y}
       }
       tx({t:"shoot",x:px,y:py,ids:best?[best.id]:[]});
@@ -98,7 +102,7 @@ MODES.sniper=function(gm){
       var sign=new THREE.Mesh(new THREE.PlaneGeometry(1.6,.6),new THREE.MeshBasicMaterial({map:ex,side:THREE.DoubleSide}));sign.position.set(face-.2,3.85,dz);sign.rotation.y=Math.PI/2;scene.add(sign);
       var dl=new THREE.PointLight(0x58ff7a,40,10,2);dl.position.set(face-1.5,2.4,dz);scene.add(dl);
       /* the nest: a concrete ledge with a sandbag lip, a slit roof and a searchlight */
-      var nf=EYE.y-1.72,sand=L(0x6b604a);
+      var nf=EYE.y-2.05,sand=L(0x6b604a);
       bx(2.6,.3,4.6,metal,face-1.1,nf-.15,EYE.z,scene);
       for(var si=0;si<7;si++){var sb_=bx(.55,.32,.68,sand,face-2.15,nf+.18+(si%2)*.3,EYE.z-1.95+si*.65,scene);sb_.rotation.y=(si%3-1)*.12}
       bx(.3,1.2,4.6,metal,face-.05,nf+.6,EYE.z,scene);
@@ -133,6 +137,12 @@ MODES.sniper=function(gm){
         else if(o.k==="stack"){bx(w,H/2,d,wood,cx,H/4,cz,scene);bx(w*.9,H/2,d*.9,metal,cx,H*.75,cz,scene)}
         else if(o.k==="wall"){var cw=L(0x55544e);bx(w,o.hh,d,cw,cx,o.hh/2,cz,scene);bx(w*.3,.35,d+.04,L(0x3c3b36),cx-w*.25,o.hh-.15,cz,scene);bx(.18,o.hh+.25,.18,L(0x5a3a26),cx+w*.42,(o.hh+.25)/2,cz,scene)}
         else if(o.k==="low"){var cw2=L(0x4a4943);bx(w,o.hh,d,cw2,cx,o.hh/2,cz,scene);bx(w*.25,.2,d+.04,L(0x2e2d29),cx+w*.3,o.hh-.1,cz,scene)}
+        else if(o.k==="tires"){var tm=L(0x1c1c1e),n=Math.max(1,Math.round(H/.24));for(var ti=0;ti<n;ti++){var tr_=new THREE.Mesh(new THREE.TorusGeometry(w/2-.12,.12,6,12),tm);tr_.rotation.x=Math.PI/2;tr_.position.set(cx+(ti%2?.04:-.04),.12+ti*(H-.24)/Math.max(1,n-1),cz);scene.add(tr_)}}
+        else if(o.k==="post"){var pc=L(0x6a6862);bx(w,H,d,pc,cx,H/2,cz,scene);bx(w+.12,.2,d+.12,pc,cx,.1,cz,scene);bx(w+.06,.12,d+.06,L(0x4a4944),cx,H-.06,cz,scene)}
+        else if(o.k==="block"){var bc=L(0x625f58);bx(w,H,d,bc,cx,H/2,cz,scene);bx(w+.04,.06,d+.04,L(0x3e3c37),cx,H*.55,cz,scene);for(var ri=0;ri<3;ri++)cyl(.03,.03,.5,4,L(0x5a3a26),cx+(ri-1)*.2,H+.2,cz+d*.3,scene)}
+        else if(o.k==="sandbags"){var sm=[L(0x7a6e54),L(0x6b604a)],rows=Math.round(H/.25),per=Math.max(2,Math.round(d/.62));
+          for(var ry=0;ry<rows;ry++)for(var bi=0;bi<per-(ry%2);bi++){var sb2=bx(w,.25,d/per*1.02,sm[(ry+bi)%2],cx,.125+ry*.25,cz-d/2+(bi+.5+(ry%2)*.5)*d/per,scene);sb2.rotation.y=(bi%3-1)*.04}}
+        else if(o.k==="pallets"){var pw=L(0x8a7350);for(var pi=0;pi<Math.round(H/.16);pi++){bx(w,.12,d,pw,cx+(pi%3-1)*.03,.06+pi*.16,cz,scene);bx(w*.9,.04,d*.9,L(0x4a3a28),cx,.14+pi*.16,cz,scene)}}
         else{bx(w,.18,d,wood,cx,.09,cz,scene);bx(w*.8,o.hh-.2,d*.8,metal,cx,.18+(o.hh-.2)/2,cz,scene)}
       });
       dot=new THREE.Mesh(new THREE.CircleGeometry(.35,10),new THREE.MeshBasicMaterial({color:0xff2a2a,transparent:true,opacity:.85,depthWrite:false}));dot.rotation.x=-Math.PI/2;dot.position.y=.07;scene.add(dot);

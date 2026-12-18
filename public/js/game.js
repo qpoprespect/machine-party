@@ -10,7 +10,7 @@ import {ctx,keys,touch,CAPTION} from "./runtime.js";
 import {R3,wx,wz,proj,angDiff,L,bx} from "./gl.js";
 import {buildHat,buildWorker,animWorker} from "./workers3d.js";
 import {buildMineEnv,buildChugEnv,buildEnv,buildSniperEnv} from "./envs.js";
-import {SN} from "./shared/sniperlay.js";
+import {SN,ARCH_X} from "./shared/sniperlay.js";
 import {hud,VIG} from "./hud.js";
 import {MODES} from "./modes.js";
 export function makeGame(m){
@@ -30,7 +30,7 @@ export function makeGame(m){
   });
   var self=gm.P[me],mine={vx:0,vy:0,kx:0,ky:0,jumpT:0,jumpCd:0,shoveCd:0,sortScore:0};
   gm.self=self;gm.mine=mine;
-  var env=m.g==="mines"?buildMineEnv(gm.scene):m.g==="sniper"?buildSniperEnv(gm.scene,SN):m.g==="chug"?buildChugEnv(gm.scene,gm):buildEnv(gm.scene);gm.dustCol=m.g==="mines"?0x6a5a48:0x8a8070;
+  var env=m.g==="mines"?buildMineEnv(gm.scene):m.g==="sniper"?buildSniperEnv(gm.scene,SN,ARCH_X):m.g==="chug"?buildChugEnv(gm.scene,gm):buildEnv(gm.scene);gm.env=env;gm.dustCol=m.g==="mines"?0x6a5a48:0x8a8070;
   Object.keys(gm.P).forEach(function(k){var p=gm.P[k];p.mesh=buildWorker(p.col,p.hat,p.id+1,p.bio);p.mesh.root.position.set(wx(p.x),0,wz(p.y));gm.scene.add(p.mesh.root)});
   var M=MODES[m.g](gm);gm.M=M;M.build(gm.scene);
 
