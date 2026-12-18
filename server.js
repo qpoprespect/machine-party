@@ -144,6 +144,8 @@ function startMatch(room) {
   room.players.forEach((p, i) => { p.id = i; p.total = 0; });
   if (!room.players.some(p => p.id === room.hostId)) room.hostId = 0;
   const picks = ORDER_OVERRIDE.length ? ORDER_OVERRIDE : shuffle(Object.keys(GAMES)).slice(0, NGAMES);
+  /* Sniper is in every match: swap it in if the shuffle left it out */
+  if (!ORDER_OVERRIDE.length && GAMES.sniper && !picks.includes("sniper")) picks[rnd(picks.length)] = "sniper";
   room.order = []; room.meta = [];
   picks.forEach((g, gi) => { for (let ri = 0; ri < ROUNDS; ri++) { room.order.push(g); room.meta.push({ gi, ri, games: picks.length, rounds: ROUNDS }); } });
   room.idx = 0;

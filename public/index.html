@@ -2274,6 +2274,8 @@ MODES.mines=function(gm){
         if(q.dead){q.g.visible=false;return}
         if(q.revPing!==pingId&&gm.anim>=pingAt){var d=Math.hypot(m.x-pingX,m.y-pingY);if(d<=205&&(gm.anim-pingAt)*260>=d){q.rev=gm.anim;q.revPing=pingId}}
         var o=clamp(1-(gm.anim-q.rev)/1.7,0,1);if(dead)o=Math.max(o,.45);
+        if(q.revPing>=0)o=Math.max(o,.5); /* once the sonar has found a mine it stays marked */
+        else{var dn=Math.hypot(m.x-me.x,m.y-me.y);o=Math.max(o,.45*clamp(1-(dn-120)/120,0,1))} /* unfound mines show faintly when you get close */
         q.g.visible=o>.02;q.dm.opacity=o*.85;q.cm.opacity=o*(.6+.4*Math.sin(gm.anim*12+i));
       });
       var age=gm.anim-pingAt;
