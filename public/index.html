@@ -1506,35 +1506,11 @@ function makeGame(m){
 
 /* ================= HUD & overlays ================= */
 function hud(c,gm){
-  var t=gm.t,alive=0,n=0;
-  Object.keys(gm.P).forEach(function(k){n++;if(gm.P[k].alive)alive++});
-  /* scoreboard */
-  c.textAlign="left";c.font="700 18px 'Barlow Condensed',sans-serif";
-  var ids=Object.keys(gm.P),i;
-  for(i=0;i<ids.length;i++){var p=gm.P[ids[i]],y=22+i*21;
-    c.fillStyle="rgba(0,0,0,.55)";c.fillRect(8,y-15,150,19);
-    c.fillStyle=p.alive?BODY[p.col%BODY.length]:"#4a4136";c.fillRect(8,y-15,5,19);
-    c.fillStyle=p.alive?(p.id===gm.self.id?"#f2c230":"#d9d2bd"):"#7a725f";
-    c.fillText((p.out?"✔ ":p.alive?"":"✖ ")+(p.id===gm.sniper&&gm.g==="sniper"?"◎ ":"")+p.name.slice(0,10),18,y);
-    c.textAlign="right";c.fillText(String(p.total),152,y);c.textAlign="left";
-  }
-  /* title + timer */
-  c.textAlign="center";c.font="22px 'Black Ops One',Impact,sans-serif";c.fillStyle="#f2c230";c.lineWidth=5;c.strokeStyle="#000";
-  c.strokeText(gm.title.toUpperCase(),W/2,30);c.fillText(gm.title.toUpperCase(),W/2,30);
-  if(gm.phase==="play"){var left=Math.max(0,Math.ceil(gm.dur-gm.t));
-    c.font="700 26px 'Barlow Condensed',sans-serif";c.fillStyle=left<=5?"#e0302a":"#d9d2bd";c.strokeText(left+"s",W/2,58);c.fillText(left+"s",W/2,58)}
-  c.textAlign="right";c.font="700 18px 'Barlow Condensed',sans-serif";c.fillStyle="#a9a28a";
-  c.fillText("GAME "+(gm.idx+1)+" OF "+gm.total,W-12,24);c.fillText(alive+" STANDING",W-12,44);
-  /* ticker */
-  c.textAlign="center";c.font="700 22px 'Barlow Condensed',sans-serif";
-  gm.ticker.forEach(function(k,i){c.globalAlpha=Math.min(1,k.life*1.5);c.lineWidth=5;c.strokeStyle="#000";c.strokeText(k.txt,W/2,90+i*26);c.fillStyle="#ffcf5a";c.fillText(k.txt,W/2,90+i*26)});c.globalAlpha=1;
-  /* dead banner */
-  if(gm.self.out&&gm.self.alive&&gm.phase==="play"){c.font="30px 'Black Ops One',Impact,sans-serif";c.fillStyle="rgba(125,211,106,.95)";c.strokeText("YOU MADE IT. WATCH THE REST SWEAT.",W/2,H-24);c.fillText("YOU MADE IT. WATCH THE REST SWEAT.",W/2,H-24)}
-  if(!gm.self.alive&&gm.phase==="play"){c.font="30px 'Black Ops One',Impact,sans-serif";c.fillStyle="rgba(224,48,42,.9)";c.strokeText("YOU'RE DEAD. ENJOY THE SHOW.",W/2,H-24);c.fillText("YOU'RE DEAD. ENJOY THE SHOW.",W/2,H-24)}
+  var t=gm.t;
+  /* no scoreboard, title, timer or captions while playing: just the arena */
   /* intro: CRT briefing terminal -> round card -> countdown with a YOU marker */
   if(gm.phase==="intro")introDraw(c,gm);
   if((gm.phase==="intro"&&gm.t>=-3.2)||(gm.phase==="play"&&gm.t<2.6))youMark(c,gm);
-  if(gm.phase==="play"&&gm.t<0.9){c.textAlign="center";c.font="110px 'Black Ops One',Impact,sans-serif";c.globalAlpha=1-gm.t/.9;c.fillStyle="#f2c230";c.strokeStyle="#000";c.lineWidth=8;c.strokeText("GO!",W/2,H/2+30);c.fillText("GO!",W/2,H/2+30);c.globalAlpha=1}
   /* results: green CRT scoreboard */
   if(gm.phase==="results"&&gm.results)resultsDraw(c,gm);
 }
@@ -2127,9 +2103,9 @@ MODES.mines=function(gm){
       c.fillStyle="#2a2620";c.fillRect(X0,Y-4,X1-X0,8);c.fillStyle="#8a3a16";c.fillRect(X0,Y-4,Math.max(0,f(fx)-X0),8);
       c.fillStyle="#ff6a30";c.fillRect(f(fx)-3,Y-10,6,20);
       Object.keys(gm.P).forEach(function(k){var p=gm.P[k];if(!p.alive)return;c.fillStyle=BODY[p.col%BODY.length];c.beginPath();c.arc(f(p.x),Y,p.id===me.id?6:4,0,6.3);c.fill();if(p.id===me.id){c.strokeStyle="#fff";c.lineWidth=2;c.stroke()}});
-      c.font="700 15px 'Barlow Condensed',sans-serif";c.fillStyle="#c9a58a";c.textAlign="right";c.fillText("TRACTOR",X0-12,Y+5);
+      c.font="700 15px 'Barlow Condensed',sans-serif";c.fillStyle="#c9a58a";c.textAlign="right";
       if(gm.phase==="play"&&me.alive){var ph=(t%2)/2;c.strokeStyle="rgba(255,70,60,.25)";c.lineWidth=4;c.beginPath();c.arc(W-52,H-96,16,0,6.3);c.stroke();c.strokeStyle="#ff463c";c.beginPath();c.arc(W-52,H-96,16,-1.5708,-1.5708+6.2832*ph);c.stroke();c.textAlign="center";c.font="700 14px 'Barlow Condensed',sans-serif";c.fillStyle="#ff8a80";c.fillText("SONAR",W-52,H-68)}
-      if(me.alive&&(me.stage|0)>=1&&gm.phase==="play"){c.textAlign="center";c.font="26px 'Black Ops One',Impact,sans-serif";c.fillStyle="#ff5a4a";c.strokeStyle="#000";c.lineWidth=5;var tx_="NO LEGS. ONE MORE HIT AND YOU'RE DONE.";c.strokeText(tx_,W/2,H-100);c.fillText(tx_,W/2,H-100)}
+      if(me.alive&&(me.stage|0)>=1&&gm.phase==="play"){c.textAlign="center";c.font="26px 'Black Ops One',Impact,sans-serif";c.fillStyle="#ff5a4a";c.strokeStyle="#000";c.lineWidth=5;var tx_="NO LEGS. ONE MORE HIT AND YOU'RE DONE.";}
     }
   };
 };
@@ -2200,8 +2176,8 @@ MODES.chug=function(gm){
         c.textAlign="center";
         if(won<0){var f2=clamp(Math.max(cnt(me.id),local)/GOAL,0,1);
           c.fillStyle="rgba(0,0,0,.6)";c.fillRect(W/2-210,H-92,420,30);c.fillStyle="#e8a020";c.fillRect(W/2-206,H-88,412*f2,22);
-          c.font="34px 'Black Ops One',Impact,sans-serif";c.fillStyle="#f2c230";c.strokeStyle="#000";c.lineWidth=6;var tt=Math.floor(t*3)%2?"MASH SPACE!":"MASH SPACE!!";c.strokeText(tt,W/2,H-102);c.fillText(tt,W/2,H-102)}
-        else if(gm.P[won]){c.font="30px 'Black Ops One',Impact,sans-serif";c.fillStyle="#ff5a4a";c.strokeStyle="#000";c.lineWidth=6;var tx2=gm.P[won].name.toUpperCase()+" WINS. ENJOY IT.";c.strokeText(tx2,W/2,H-70);c.fillText(tx2,W/2,H-70)}
+          c.font="34px 'Black Ops One',Impact,sans-serif";c.fillStyle="#f2c230";c.strokeStyle="#000";c.lineWidth=6;var tt=Math.floor(t*3)%2?"MASH SPACE!":"MASH SPACE!!";}
+        else if(gm.P[won]){c.font="30px 'Black Ops One',Impact,sans-serif";c.fillStyle="#ff5a4a";c.strokeStyle="#000";c.lineWidth=6;var tx2=gm.P[won].name.toUpperCase()+" WINS. ENJOY IT.";}
       }
     }
   };
