@@ -1526,6 +1526,8 @@ function makeGame(m){
 function hud(c,gm){
   var t=gm.t;
   /* no scoreboard, title, timer or captions while playing: just the arena */
+  /* the one message kept: you got out, you are safe, you are just watching now */
+  if(gm.phase==="play"&&gm.self.out&&gm.self.alive){c.textAlign="center";c.font="30px 'Black Ops One',Impact,sans-serif";c.fillStyle="#7dd36a";c.strokeStyle="#000";c.lineWidth=5;var em="YOU MADE IT OUT. WATCH THE REST SWEAT.";c.strokeText(em,W/2,H-24);c.fillText(em,W/2,H-24)}
   /* intro: CRT briefing terminal -> round card -> countdown with a YOU marker */
   if(gm.phase==="intro")introDraw(c,gm);
   if((gm.phase==="intro"&&gm.t>=-3.2)||(gm.phase==="play"&&gm.t<2.6))youMark(c,gm);
