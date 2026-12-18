@@ -71,7 +71,9 @@ function spawns(g, n) {
     else if (g === "mines") out.push({ x: 190 + (i % 2) * 54, y: Math.round(170 + (i / Math.max(1, n - 1)) * 320) });
     else if (g === "sniper") out.push({ x: 48 + (i % 2) * 38, y: Math.round(236 + (i / Math.max(1, n - 1)) * 210) });
     else if (g === "belt") out.push({ x: 560 + (i % 4) * 90, y: 170 + Math.floor(i / 4) * 160 + (i % 4) * 28 });
-    else if (g === "laser") out.push({ x: Math.round(480 + Math.cos(a) * 190), y: Math.round(322 + Math.sin(a) * 140) });
+    /* laser: just behind each beam's sweep (beams start at angles 0 and PI and turn towards +angle),
+       alternating sides and spaced outwards, so nobody spawns on a beam and each has ~2s before one arrives */
+    else if (g === "laser") { const la = (i % 2 ? Math.PI : 0) - 0.5, r = 150 + Math.floor(i / 2) * 60; out.push({ x: Math.round(480 + Math.cos(la) * r), y: Math.round(330 + Math.sin(la) * r) }); }
     else if (g === "sort") out.push({ x: Math.round(150 + i * ((660) / Math.max(1, n - 1 || 1))), y: 525 });
     else out.push({ x: Math.round(480 + Math.cos(a) * 280), y: Math.round(322 + Math.sin(a) * 150) });
   }
