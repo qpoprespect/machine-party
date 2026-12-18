@@ -43,6 +43,13 @@ function makeCode() {
   for (;;) { let c = ""; for (let i = 0; i < 4; i++) c += L[rnd(L.length)]; if (!rooms.has(c)) return c; }
 }
 function cleanName(s) { return String(s || "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 14) || "Worker"; }
+const BOT_NAMES = ["Rusty", "Bolt", "Gizmo", "Clank", "Rivet", "Pip", "Cog", "Nut"];
+function addBot(room) {
+  const used = room.players.map(p => p.name);
+  const name = "BOT-" + (BOT_NAMES.find(n => !used.includes("BOT-" + n)) || room.players.length);
+  const id = room.players.length;
+  room.players.push({ id, name, bot: true, token: "", connected: true, hat: rnd(9), col: rnd(8), total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 });
+}
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function send(p, msg) { if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
 function broadcast(room, msg) { const s = JSON.stringify(msg); room.players.forEach(p => { if (p.ws && p.ws.readyState === 1) p.ws.send(s); }); }
@@ -51,7 +58,7 @@ const alive = room => room.players.filter(p => p.alive);
 function roomMsg(room) {
   return {
     t: "room", code: room.code, phase: room.phase, min: MIN_PLAYERS, max: MAX_PLAYERS,
-    players: room.players.map(p => ({ id: p.id, name: p.name, host: p.id === room.hostId, connected: p.connected, hat: p.hat, col: p.col, total: p.total }))
+    players: room.players.map(p => ({ id: p.id, name: p.name, bot: !!p.bot, host: p.id === room.hostId, connected: p.connected, hat: p.hat, col: p.col, total: p.total }))
   };
 }
 function pushRoom(room) { room.players.forEach(p => send(p, Object.assign(roomMsg(room), { me: p.id }))); }
@@ -86,7 +93,7 @@ function startMini(room) {
   const g = room.order[room.idx], def = GAMES[g], n = room.players.length;
   const sp = spawns(g, n), startAt = now() + INTRO_MS;
   room.phase = "mini";
-  room.players.forEach((p, i) => { p.alive = p.connected; p.out = false; p.deathAt = null; p.s = 0; p.x = sp[i].x; p.y = sp[i].y; p.air = 0; p.face = 1; p.lastShove = 0; p.stage = 0; p.inv = 0; p.chug = 0; p.lastTap = 0; });
+  room.players.forEach((p, i) => { p.alive = p.connected; p.out = false; p.deathAt = null; p.s = 0; p.x = sp[i].x; p.y = sp[i].y; p.air = 0; p.face = 1; p.lastShove = 0; p.stage = 0; p.inv = 0; p.chug = 0; p.lastTap = 0; if (p.bot) p.ai = botInit(def); });
   const mini = { g, seed: rnd(2147483647), startAt, dur: def.dur, over: false, endTimer: null, deaths: [], holder: null, fuseEnd: 0, fuseLen: 12000, graceUntil: 0, won: -1, sniper: -1, aim: { x: 480, y: 340 }, lastShot: 0 };
   if (g === "mines") mini.mines = genMines(mini.seed);
   if (g === "sniper") { const c = room.players.filter(p => p.alive); mini.sniper = c.length ? c[rnd(c.length)].id : 0; }
@@ -106,6 +113,80 @@ function startMini(room) {
   pushRoom(room);
 }
 
+function botInit(def) {
+  return { dieAt: Math.random() < 0.65 ? 4 + Math.random() * (def.dur - 8) : Infinity, rate: 4.5 + Math.random() * 3.5, acc: 0, sRate: 0.45 + Math.random() * 0.4,
+    sloppy: Math.random() < 0.3, tx: 0, ty: 0, retarget: 0, pause: 0, nextShot: 0, ty2: 120 + Math.random() * 300 };
+}
+function botGo(p, tx, ty, sp, dt) {
+  const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+  if (d < 2) return;
+  const st = Math.min(d, sp * dt);
+  p.x += dx / d * st; p.y += dy / d * st;
+  if (Math.abs(dx) > 1) p.face = dx < 0 ? -1 : 1;
+}
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+function botTick(room, dt) {
+  const mini = room.mini, t = now();
+  if (t < mini.startAt || mini.over) return;
+  const el = (t - mini.startAt) / 1000;
+  for (const p of room.players) {
+    if (!p.bot || !p.alive || p.out) continue;
+    const a = p.ai;
+    if (mini.g === "press" || mini.g === "belt" || mini.g === "laser") {
+      if (t >= a.retarget) { a.retarget = t + 1200 + Math.random() * 1500; a.tx = 300 + Math.random() * 360; a.ty = 200 + Math.random() * 250; }
+      botGo(p, a.tx, a.ty, 110, dt);
+      if (el >= a.dieAt) killPlayer(room, p, { press: "squish", belt: "shred", laser: "laser" }[mini.g]);
+    } else if (mini.g === "barrel") {
+      const others = room.players.filter(o => o !== p && o.alive);
+      if (!others.length) continue;
+      const h = room.players[mini.holder];
+      let tx, ty;
+      if (h === p) {
+        const n = others.reduce((b, o) => ((o.x - p.x) ** 2 + (o.y - p.y) ** 2 < (b.x - p.x) ** 2 + (b.y - p.y) ** 2 ? o : b));
+        tx = n.x; ty = n.y;
+      } else if (h && h.alive) {
+        const dx = p.x - h.x, dy = p.y - h.y, d = Math.hypot(dx, dy) || 1;
+        tx = p.x + dx / d * 80 + (Math.random() - 0.5) * 60; ty = p.y + dy / d * 80 + (Math.random() - 0.5) * 60;
+        if (tx < 240 || tx > 720) ty += (p.y < 322 ? 1 : -1) * 60;
+      } else { tx = p.x; ty = p.y; }
+      botGo(p, clampN(tx, 230, 730), clampN(ty, 190, 460), h === p ? 120 : 125, dt);
+    } else if (mini.g === "sniper") {
+      if (p.id === mini.sniper) {
+        if (t >= a.nextShot) {
+          a.nextShot = t + 1800 + Math.random() * 1800;
+          const tg = room.players.filter(o => o.alive && !o.out && o.id !== p.id);
+          if (tg.length) {
+            const o = tg[rnd(tg.length)];
+            mini.aim = { x: o.x, y: o.y }; mini.lastShot = t;
+            broadcast(room, { t: "ev", k: "shot", x: Math.round(o.x), y: Math.round(o.y) });
+            if (Math.random() < 0.5) killPlayer(room, o, "shot");
+          }
+        }
+      } else {
+        if (t >= a.retarget) { a.retarget = t + 700 + Math.random() * 1400; a.pause = Math.random() < 0.35; a.ty = clampN(p.y + (Math.random() - 0.5) * 120, 240, 440); }
+        if (!a.pause) botGo(p, 940, a.ty, 95, dt);
+        if (p.x > 860) { p.out = true; broadcast(room, { t: "ev", k: "escaped", id: p.id }); checkEnd(room); }
+      }
+    } else if (mini.g === "mines") {
+      let vx = 1, vy = (a.ty2 - p.y) / 200;
+      if (!a.sloppy) for (const m of mini.mines) {
+        if (m.boom) continue;
+        const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
+        if (d < 52 && m.x > p.x - 20) { vx += dx / (d || 1) * 1.5; vy += (dy === 0 ? 1 : dy / d) * 2.4; }
+      }
+      if (p.x > 900) vx = -0.2;
+      const n = Math.hypot(vx, vy) || 1, sp = p.stage ? 38 : 78;
+      p.x = clampN(p.x + vx / n * sp * dt, 40, 940); p.y = clampN(p.y + vy / n * sp * dt, 110, 520);
+      p.face = vx < 0 ? -1 : 1;
+    } else if (mini.g === "chug") {
+      if (mini.won >= 0) continue;
+      a.acc += a.rate * dt;
+      while (a.acc >= 1 && mini.won < 0) { a.acc--; p.chug++; if (p.chug >= CHUG_GOAL) declareWin(room, p); }
+    } else if (mini.g === "sort") {
+      p.s = Math.floor(el * a.sRate);
+    }
+  }
+}
 function killPlayer(room, p, cause, silent) {
   const mini = room.mini;
   if (!p.alive && !silent) return;
@@ -233,6 +314,7 @@ function tickRoom(room) {
     });
     room.players.forEach(p => { if (p.alive && p.x < fx) hurt(room, p, "mow"); });
   }
+  if (room.players.some(p => p.bot)) botTick(room, TICK_MS / 1000);
   const snap = { t: "snap", p: room.players.map(p => [p.id, Math.round(p.x), Math.round(p.y), p.air, p.face, p.s, p.out ? 2 : p.alive ? 1 : 0, p.stage | 0]), now: t };
   if (mini.g === "barrel") snap.b = { h: mini.holder, fe: mini.fuseEnd };
   if (mini.g === "chug") snap.b = { c: room.players.map(p => p.chug | 0), w: mini.won };
@@ -258,8 +340,8 @@ function removeFromLobby(room, p) {
   const wasHost = p.id === room.hostId, host = room.players[room.hostId];
   room.players = room.players.filter(x => x !== p);
   room.players.forEach((x, i) => { x.id = i; });
-  if (!room.players.length) { rooms.delete(room.code); return; }
-  room.hostId = wasHost ? (room.players.find(x => x.connected) || room.players[0]).id : host.id;
+    if (!room.players.some(x => !x.bot)) { rooms.delete(room.code); return; }
+  room.hostId = wasHost ? (room.players.find(x => x.connected && !x.bot) || room.players.find(x => !x.bot)).id : host.id;
   pushRoom(room);
 }
 
@@ -273,6 +355,7 @@ function onMessage(ws, raw) {
     const code = makeCode();
     const p = { id: 0, name: cleanName(m.name), token: crypto.randomBytes(12).toString("hex"), connected: true, hat: look(m.hat, NHAT, 0), col: look(m.col, NCOL, 0), total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 };
     const room = { code, players: [p], hostId: 0, phase: "lobby", born: now(), mini: null };
+    for (let i = 0, nb = Math.min(4, Math.max(0, m.bots | 0)); i < nb; i++) addBot(room);
     rooms.set(code, room); attach(room, p, ws); return;
   }
   if (m.t === "join") {
@@ -298,6 +381,12 @@ function onMessage(ws, raw) {
   if (m.t === "start" && p.id === room.hostId && room.phase === "lobby") {
     if (room.players.filter(x => x.connected).length < MIN_PLAYERS) return send(p, { t: "error", msg: "You need at least 2 players." });
     startMatch(room);
+  } else if (m.t === "addbot" && p.id === room.hostId && room.phase === "lobby") {
+    if (room.players.length >= MAX_PLAYERS) return send(p, { t: "error", msg: "The room is full." });
+    addBot(room); pushRoom(room);
+  } else if (m.t === "kickbot" && p.id === room.hostId && room.phase === "lobby") {
+    const b = room.players.slice().reverse().find(x => x.bot);
+    if (b) { room.players = room.players.filter(x => x !== b); room.players.forEach((x, i) => { x.id = i; }); room.hostId = room.players.find(x => !x.bot).id; pushRoom(room); }
   } else if (m.t === "pos" && playing && p.alive) {
     const x = +m.x, y = +m.y;
     if (isFinite(x) && isFinite(y)) { p.x = Math.max(-40, Math.min(1000, x)); p.y = Math.max(0, Math.min(540, y)); }
@@ -372,7 +461,7 @@ setInterval(() => rooms.forEach(tickRoom), TICK_MS);
 setInterval(() => {
   const t = now();
   rooms.forEach((room, code) => {
-    if (room.players.some(p => p.connected)) room.last = t;
+    if (room.players.some(p => p.connected && !p.bot)) room.last = t;
     else if (t - (room.last || room.born) > 10 * 60 * 1000) { clearTimeout(room.nextTimer); if (room.mini) { clearTimeout(room.mini.timer); clearTimeout(room.mini.endTimer); } rooms.delete(code); }
   });
 }, 60000);
