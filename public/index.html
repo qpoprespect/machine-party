@@ -1064,13 +1064,35 @@ function buildJan(col,hat,num,bio){
     setB("Head",qc.setFromAxisAngle(ax,.15+(w.pose?w.pose.m*.22:0)).clone());
     B.Hips.updateMatrixWorld(true);
     var hq=relQ(B.Head,mg),hp=new THREE.Vector3().setFromMatrixPosition(B.Head.matrixWorld);bob.worldToLocal(hp);
+    if(w.hg){w.hg.position.copy(hp);w.hg.quaternion.copy(hq)}
     if(w.hat){w.hat.position.copy(hp).add(new THREE.Vector3(0,.12,.01).applyQuaternion(hq));w.hat.quaternion.copy(hq)}
     measure();
+    if(w.arms&&skin){w.arms.forEach(function(o){var wp=meshPt(o.sd==="Left"?"LW":"RW");if(!wp)return;
+      var el=mp(o.sd+"ForeArm"),ha=mp(o.sd+"Hand"),dr=el.sub(ha).normalize(),tw=function(v){return root.worldToLocal(mg.localToWorld(v))};
+      var p0=tw(wp),p1=tw(wp.clone().add(dr)),d2=p1.clone().sub(p0).normalize();
+      o.g.position.copy(p0);o.g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d2)})}
     if(w.cig&&skin){
       /* pinched between the (visible) index and middle fingers, lying across the knuckles, lit end out past the index */
       var g=meshPt("LG"),li=meshPt("LI"),lp=meshPt("LP");
       if(g&&li&&lp){var tw=function(v){return root.worldToLocal(mg.localToWorld(v))};g=tw(g);var dir=tw(li).sub(tw(lp)).normalize();
         w.cig.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir);w.cig.position.copy(g).addScaledVector(dir,.045)}}}
+  /* the shower giant: face and neck ink, a heavy chain with a padlock, tattooed forearms */
+  w.inmate=function(){
+    var g=new THREE.Group(),ink=new THREE.MeshBasicMaterial({color:0x1f3a5c}),iron=L(0x9aa0a6),i2;
+    var tear=new THREE.Mesh(new THREE.SphereGeometry(1,6,5),ink);tear.scale.set(.007,.014,.004);tear.position.set(.05,.07,.115);g.add(tear);
+    var cr=new THREE.Mesh(new THREE.TorusGeometry(.07,.009,5,10,Math.PI*.8),ink);cr.rotation.set(0,0,Math.PI*1.1);cr.position.set(0,.025,.0);g.add(cr);
+    var nk=new THREE.Mesh(new THREE.TorusGeometry(.055,.008,5,10,Math.PI*.9),ink);nk.rotation.set(Math.PI/2,0,Math.PI*.05);nk.position.set(0,.0,0);g.add(nk);
+    function link(x,y,z,rx,ry){var l=new THREE.Mesh(new THREE.TorusGeometry(.016,.0055,5,8),iron);l.position.set(x,y,z);l.rotation.set(rx,ry,0);g.add(l)}
+    for(i2=0;i2<16;i2++){var an=i2/16*6.283;link(Math.sin(an)*.085,-.045,Math.cos(an)*.085,Math.PI/2*(i2%2),i2%2?0:Math.PI/2)}
+    [-1,1].forEach(function(sd){for(var k=1;k<=7;k++){var u=k/7;link(sd*.085*(1-u),-.045-u*.28,.1+u*.2,Math.PI/2*(k%2),k%2?0:Math.PI/2)}});
+    var lock=new THREE.Mesh(new THREE.BoxGeometry(.045,.05,.02),L(0xc9a44a));lock.position.set(0,-.35,.31);g.add(lock);
+    var sh=new THREE.Mesh(new THREE.TorusGeometry(.014,.004,5,8,Math.PI),iron);sh.position.set(0,-.325,.31);g.add(sh);
+    bob.add(g);w.hg=g;
+    /* ink bands round each forearm, placed from the visible arm mesh each frame */
+    w.arms=[];["Left","Right"].forEach(function(sd){var ag=new THREE.Group();
+      for(var j=0;j<4;j++){var rg=new THREE.Mesh(new THREE.CylinderGeometry(.03,.028,.014,8,1,true),new THREE.MeshBasicMaterial({color:0x1f3a5c,side:THREE.DoubleSide}));rg.position.y=.07+j*.038;ag.add(rg)}
+      root.add(ag);w.arms.push({g:ag,sd:sd})});
+  };
   w.sync=sync;
   if(first)first.onBeforeRender=function(r){var f=r.info.render.frame;if(w._fr===f)return;w._fr=f;sync()};
   w.attachCig=function(c){root.add(c);w.cig=c};
@@ -2019,7 +2041,7 @@ MODES.shower=function(gm){
         drops.push({pts:pts,pos:pos,sp:sp,g:g,mist:mist});glow.push(gl)}
       /* the giant */
       gp={id:90,walk:0,amp:0,mv:false,stage:0,x:1180,y:352,ang:-Math.PI/2,alive:true,lastStep:0,name:"",air:0};
-      giant=buildWorker(5,9,0,1);giant.root.scale.set(2.5,2.5,2.5);giant.root.visible=false;scene.add(giant.root);
+      giant=buildWorker(5,9,0,1);if(giant.inmate)giant.inmate();giant.root.scale.set(2.5,2.5,2.5);giant.root.visible=false;scene.add(giant.root);
     },
     update:function(dt,t){
       if(!state(Math.max(0,t)).locked){gm.move(dt,172,{x0:24,x1:936,y0:124,y1:520});
