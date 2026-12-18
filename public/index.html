@@ -398,7 +398,7 @@ function buildWaitingRoom(scene){
   var mt=motes(scene,110,24,6,10,0xe8d8b8);
   return{update:function(t){mt(t);bl.intensity=60+Math.sin(t*17)*2+Math.sin(t*4.1)*4+(Math.sin(t*.7)>.985?-22:0)}};
 }
-var MENU_CHAIRS=[{x:2.9,z:1.4,yaw:.35},{x:.9,z:.3,yaw:-.7},{x:4.6,z:-.7,yaw:.9},{x:1.9,z:-1.7,yaw:-.2},{x:-1.1,z:1.9,yaw:1.3},{x:5.4,z:2.2,yaw:-2.2,tip:1},{x:3.6,z:-2.1,yaw:2.6},{x:-.2,z:-1.5,yaw:.15}];
+var MENU_CHAIRS=[{x:2.9,z:1.4,yaw:.35},{x:.9,z:.3,yaw:-.7},{x:4.6,z:-.7,yaw:.9},{x:1.9,z:-1.7,yaw:-.2},{x:5.4,z:2.2,yaw:-2.2,tip:1},{x:-1.1,z:1.9,yaw:1.3},{x:3.6,z:-2.1,yaw:2.6},{x:-.2,z:-1.5,yaw:.15}];
 function slotPos(i){var row=i%2,k=Math.floor(i/2);return{x:-1.5+k*2.1+(row?1.05:0),z:row?-1.0:1.3}}
 function chairYaw(x){return clamp(-(x-2)*.06,-.35,.35)}
 function chairTarget(i){return BG&&BG.layout==="menu"?{x:MENU_CHAIRS[i].x,z:MENU_CHAIRS[i].z,yaw:MENU_CHAIRS[i].yaw,tip:MENU_CHAIRS[i].tip}:{x:slotPos(i).x,z:slotPos(i).z,yaw:chairYaw(slotPos(i).x),tip:0}}
@@ -443,7 +443,7 @@ function startBG(){
     var renderer;try{renderer=new THREE.WebGLRenderer({canvas:cvb,antialias:false,powerPreference:"high-performance"})}catch(e){cvb.style.display="none";return}
     renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.setClearColor(0x0d0a08);
     var scene=new THREE.Scene(),env=buildWaitingRoom(scene);
-    var chairs=[];for(var i=0;i<8;i++){var ch=mkChair(),mc=MENU_CHAIRS[i];ch.position.set(mc.x,0,mc.z);ch.rotation.y=mc.yaw;scene.add(ch);chairs.push(ch)}
+    var chairs=[];for(var i=0;i<5;i++){var ch=mkChair(),mc=MENU_CHAIRS[i];ch.position.set(mc.x,0,mc.z);ch.rotation.y=mc.yaw;scene.add(ch);chairs.push(ch)}
     var puffs=[];for(var j=0;j<26;j++){var spr=glowSprite(0xc4beb2,1,0,0,0,scene);spr.material.blending=THREE.NormalBlending;spr.material.opacity=0;spr.visible=false;puffs.push({sp:spr,life:0,max:1,x:0,y:0,z:0,vx:0,vy:0,vz:0,size:1,op:.3})}
     BG={renderer:renderer,scene:scene,env:env,cam:new THREE.PerspectiveCamera(34,1,.1,100),workers:[],mode:"",layout:"menu",t:0,raf:0,last:0,labels:$("bglabels"),fake:{anim:0,parts:[],decals:[],dustCol:0x8a8070},v:new THREE.Vector3(),chairs:chairs,puffs:puffs,camP:new THREE.Vector3(.2,3.1,9.5),camL:new THREE.Vector3(2.2,1.2,-.5),puffAcc:0};
     window.addEventListener("resize",bgSize);
