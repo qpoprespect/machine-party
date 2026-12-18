@@ -129,7 +129,7 @@ function spawns(g, n) {
     else if (g === "mines") out.push({ x: 190 + (i % 2) * 54, y: Math.round(170 + (i / Math.max(1, n - 1)) * 320) });
     else if (g === "shower") out.push({ x: Math.round(480 + (i - (n - 1) / 2) * 90), y: 430 });
     else if (g === "sniper") out.push({ x: SN0 + 24 + (i % 2) * 38, y: Math.round(236 + (i / Math.max(1, n - 1)) * 210) });
-    else if (g === "roulette") { const seat = ({ 1: [0], 2: [0, 2], 3: [0, 2, 3], 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4] })[Math.min(5, n)][i % 5], sa = seat / 5 * Math.PI * 2 - Math.PI / 2; out.push({ x: Math.round(480 + Math.cos(sa) * 204), y: Math.round(322 + Math.sin(sa) * 120) }); }
+    else if (g === "roulette") { const seat = ({ 1: [0], 2: [0, 2], 3: [0, 2, 3], 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4] })[Math.min(5, n)][i % 5], sa = seat / 5 * Math.PI * 2 - Math.PI / 2; out.push({ x: Math.round(480 + Math.cos(sa) * 84), y: Math.round(322 + Math.sin(sa) * 84) }); }
     else if (g === "belt") out.push({ x: 660 + (i % 2) * 50, y: 246 + i * 32 });
     else if (g === "laser") out.push({ x: Math.round(480 + Math.cos(a) * 190), y: Math.round(322 + Math.sin(a) * 140) });
     else if (g === "dark") out.push({ x: Math.round(200 + i * (560 / Math.max(1, n - 1))), y: 325 });
