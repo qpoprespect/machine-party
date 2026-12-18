@@ -440,7 +440,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", "
 const server = http.createServer((req, res) => {
   const url = req.url.split("?")[0];
   if (url === "/healthz") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("ok"); }
-  const file = path.normalize(path.join(PUBLIC, url === "/" ? "index.html" : url));
+  const file = path.normalize(path.join(PUBLIC, url === "/" ? "index.html" : url === "/favicon.ico" ? "favicon.png" : url));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404, { "content-type": "text/plain" }); return res.end("Not found"); }
