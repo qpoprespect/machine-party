@@ -1851,7 +1851,7 @@ MODES.press=function(gm){
 MODES.belt=function(gm){
   /* Shredder Pit: a small conveyor platform in the middle of a pit of saws. The belt drags you west into the shredder,
      crates ride in from the east across the whole width, and stepping off either side drops you into the saws. */
-  var PX0=300,PX1=660,PY0=222,PY1=422;
+  var PX0=150,PX1=810,PY0=222,PY1=422;
   function V(t){return Math.min(200,70+Math.max(0,t)*3.6)}
   function D(t){t=Math.max(0,t);var k=(200-70)/3.6;return t<=k?70*t+1.8*t*t:70*k+1.8*k*k+200*(t-k)}
   var r=rng(gm.seed),crates=[],ct=1.5,i=0;
@@ -1866,7 +1866,7 @@ MODES.belt=function(gm){
     env:function(t){return t<0?0:-V(t)},
     action:function(){var m=gm.mine,me=gm.self;if(m.shoveCd>0)return;m.shoveCd=.9;tx({t:"ev",k:"shove"});gm.ring(me.x,me.y);SFX.shove()},
     camera:function(cam,t){var sk=gm.shake*.035;if(cam.fov!==38){cam.fov=38;cam.updateProjectionMatrix()}
-      cam.position.set((Math.random()-.5)*sk,15+(Math.random()-.5)*sk,8.2);cam.lookAt(0,0,.2);return true},
+      cam.position.set((Math.random()-.5)*sk,18.5+(Math.random()-.5)*sk,10.2);cam.lookAt(0,0,.2);return true},
     build:function(scene){
       var W_=(PX1-PX0)/40,H_=(PY1-PY0)/40,cxw=wx((PX0+PX1)/2),czw=wz((PY0+PY1)/2);
       /* the pit around the platform: black, red glow, spinning saws */
@@ -1877,7 +1877,7 @@ MODES.belt=function(gm){
         for(var a=0;a<12;a++){var tt=bx(.2,.06,.3,L(0xb8bdc2),Math.cos(a*.5236)*.68,0,Math.sin(a*.5236)*.68,sw);tt.rotation.y=-a*.5236}
         cyl(.14,.14,.12,8,L(0x2a2723),0,.05,0,sw);
         sw.position.set(cxw-W_/2+.6+k*(W_-1.2)/5,.12,czw+sd*(H_/2+.8));scene.add(sw);saws.push(sw)}});
-      var belt=new THREE.Mesh(new THREE.PlaneGeometry(W_,H_),new THREE.MeshBasicMaterial({map:beltTex=T_belt().clone()}));beltTex.repeat.set(6,1);beltTex.needsUpdate=true;belt.material.color.setScalar(.85);
+      var belt=new THREE.Mesh(new THREE.PlaneGeometry(W_,H_),new THREE.MeshBasicMaterial({map:beltTex=T_belt().clone()}));beltTex.repeat.set(11,1);beltTex.needsUpdate=true;belt.material.color.setScalar(.85);
       belt.rotation.x=-Math.PI/2;belt.position.set(cxw,.12,czw);scene.add(belt);
       var hz=L(0xffffff,T_hazard(6,1));bx(W_+.3,.3,.35,hz,cxw,.2,czw-H_/2-.12,scene);bx(W_+.3,.3,.35,hz,cxw,.2,czw+H_/2+.12,scene);
       /* shredder at the west end */
