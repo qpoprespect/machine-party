@@ -18,13 +18,14 @@ const GAMES = {
   belt:   { title: "Shredder Belt",  dur: 45, rule: "The belt only goes one way. Shove people. Stay out of the shredder.", hint: "Move: WASD or arrows   Shove: SPACE" },
   laser:  { title: "Spin Cycle",     dur: 40, rule: "Something is spinning and it is not friendly. Jump it.", hint: "Move: WASD or arrows   Jump: SPACE" },
   barrel: { title: "Hot Barrel",     dur: 75, rule: "Whoever holds the barrel when it pops is done. Touch someone to pass it.", hint: "Move: WASD or arrows" },
-  sniper: { title: "Sniper Alley",   dur: 45, rule: "One of you is the sniper up in the tower. Everyone else must reach the door under it. Hide behind the junk.", hint: "Runners: WASD   Sniper: mouse to look, click to shoot, right-click or Z to scope" },
+  sniper: { title: "Sniper Alley",   dur: 75, rule: "One of you is the sniper up in the tower. Everyone else must reach the door under it. Hide behind the junk.", hint: "Runners: WASD   Sniper: mouse to look, click to shoot, right-click or Z to scope" },
   mines:  { title: "Dead Ground",    dur: 80, rule: "A long minefield with a shredder tractor behind you. Press SPACE to fire your sonar and spot the mines. Lose your legs once, you crawl. Twice, you're done. Mines hurt everyone nearby. Reach the exit truck at the far end to survive.", hint: "Move: WASD or arrows   Sonar: SPACE (or the button)" },
   chug:   { title: "Chug Off",       dur: 30, rule: "Mash SPACE to chug your beer. First to finish wins. Then everyone smashes their bottle over the winner's head. Winning is a mistake.", hint: "Mash SPACE (or tap ACT)" },
   sort:   { title: "Sort-O-Matic",   dur: 28, rule: "Match the colours to the chutes. Lowest score gets recycled.", hint: "Chutes: A S D  (or J K L, or tap)" },
   dark:   { title: "Last Bulb",      dur: 42, rule: "The bulbs are dying. When the lights go out, be standing under one that's still on. Something lives in the dark.", hint: "Move: WASD or arrows   Shove: SPACE   Flickering = doomed" }
 };
 function mulberry(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const SN0 = -2200; /* Sniper Alley start line; keep in step with the client */
 const MLEN = 2900, MEXIT = 2620; /* keep in step with the client */
 function genMines(seed) {
   const r = mulberry(seed), out = []; let tries = 0;
@@ -88,7 +89,7 @@ function spawns(g, n) {
     const a = (i / n) * Math.PI * 2 - Math.PI / 2;
     if (g === "chug") out.push({ x: Math.round(480 + (i - (n - 1) / 2) * 70), y: 330 });
     else if (g === "mines") out.push({ x: 190 + (i % 2) * 54, y: Math.round(170 + (i / Math.max(1, n - 1)) * 320) });
-    else if (g === "sniper") out.push({ x: 48 + (i % 2) * 38, y: Math.round(236 + (i / Math.max(1, n - 1)) * 210) });
+    else if (g === "sniper") out.push({ x: SN0 + 24 + (i % 2) * 38, y: Math.round(236 + (i / Math.max(1, n - 1)) * 210) });
     else if (g === "belt") out.push({ x: 560 + (i % 4) * 90, y: 170 + Math.floor(i / 4) * 160 + (i % 4) * 28 });
     else if (g === "laser") out.push({ x: Math.round(480 + Math.cos(a) * 190), y: Math.round(322 + Math.sin(a) * 140) });
     else if (g === "dark") out.push({ x: Math.round(200 + i * (560 / Math.max(1, n - 1))), y: 325 });
@@ -197,7 +198,7 @@ function botTick(room, dt) {
             const o = tg[rnd(tg.length)];
             mini.aim = { x: o.x, y: o.y }; mini.lastShot = t;
             broadcast(room, { t: "ev", k: "shot", x: Math.round(o.x), y: Math.round(o.y) });
-            if (Math.random() < 0.5) killPlayer(room, o, "shot");
+            if (Math.random() < 0.18) killPlayer(room, o, "shot");
           }
         }
       } else {
@@ -458,9 +459,9 @@ function onMessage(ws, raw) {
     if (b) { room.players = room.players.filter(x => x !== b); room.players.forEach((x, i) => { x.id = i; }); room.hostId = room.players.find(x => !x.bot).id; pushRoom(room); }
   } else if (m.t === "pos" && playing && p.alive) {
     const x = +m.x, y = +m.y;
-    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-40, Math.min(3200, x)); p.y = Math.max(0, Math.min(540, y)); }
+    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-3000, Math.min(3200, x)); p.y = Math.max(0, Math.min(540, y)); }
     p.air = m.a ? 1 : 0; p.face = m.f < 0 ? -1 : 1;
-    if (mini.g === "sniper" && p.id === mini.sniper && isFinite(+m.ax) && isFinite(+m.ay)) mini.aim = { x: Math.max(0, Math.min(960, +m.ax)), y: Math.max(0, Math.min(540, +m.ay)) };
+    if (mini.g === "sniper" && p.id === mini.sniper && isFinite(+m.ax) && isFinite(+m.ay)) mini.aim = { x: Math.max(-3000, Math.min(1100, +m.ax)), y: Math.max(0, Math.min(540, +m.ay)) };
     if (mini.g === "sort" && isFinite(+m.s)) p.s = Math.max(-99, Math.min(999, Math.round(+m.s)));
   } else if (m.t === "chug" && playing && mini.g === "chug" && p.alive && mini.won < 0 && now() >= mini.startAt && now() - p.lastTap >= 45) {
     p.lastTap = now(); p.chug++;

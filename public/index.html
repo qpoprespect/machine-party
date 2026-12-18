@@ -1869,11 +1869,12 @@ MODES.barrel=function(gm){
 
 /* ---- Sniper Alley ---- */
 MODES.sniper=function(gm){
-  var BAND={x0:24,x1:936,y0:216,y1:470},SNX=990,SNY=340,DOOR={x:906,y0:292,y1:388};
+  var SN0=-2200; /* runners start far to the west: a very long alley (keep in step with the server) */
+  var BAND={x0:SN0+24,x1:936,y0:216,y1:470},SNX=990,SNY=340,DOOR={x:906,y0:292,y1:388};
   var r=rng(gm.seed),obs=[],tries=0,isSn=gm.self.id===gm.sniper;
   var kinds=[{w:54,h:54,k:"crate"},{w:40,h:40,k:"barrel"},{w:96,h:30,k:"shelf"},{w:64,h:44,k:"junk"},{w:50,h:70,k:"stack"},{w:70,h:34,k:"pallet"}];
-  while(obs.length<17&&tries<400){
-    tries++;var kd=kinds[Math.floor(r()*kinds.length)],x=150+r()*(700-kd.w),y=BAND.y0+30+r()*(BAND.y1-BAND.y0-60-kd.h),ok=true;
+  while(obs.length<80&&tries<3000){
+    tries++;var kd=kinds[Math.floor(r()*kinds.length)],x=SN0+190+r()*(850-(SN0+190)-kd.w),y=BAND.y0+30+r()*(BAND.y1-BAND.y0-60-kd.h),ok=true;
     for(var i=0;i<obs.length&&ok;i++){var o=obs[i];if(x<o.x+o.w+44&&x+kd.w>o.x-44&&y<o.y+o.h+44&&y+kd.h>o.y-44)ok=false}
     if(ok)obs.push({x:x,y:y,w:kd.w,h:kd.h,k:kd.k,hh:kd.k==="stack"?2.4:kd.k==="shelf"?1.7:kd.k==="pallet"?.9:kd.k==="barrel"?1.3:1.4});
   }
@@ -1886,7 +1887,7 @@ MODES.sniper=function(gm){
   function dirOf(vy,vp,out){var cp=Math.cos(vp);return out.set(-cp*Math.cos(vy),Math.sin(vp),-cp*Math.sin(vy))}
   function recomputeAim(t){
     var v=view(t),d=dirOf(v.y,v.p,tmp);
-    if(d.y<-.01){var k=-EYE.y/d.y;aim.x=clamp(480+(EYE.x+d.x*k)*40,BAND.x0-20,960);aim.y=clamp(322+(EYE.z+d.z*k)*40,BAND.y0-10,BAND.y1+10)}
+    if(d.y<-.01){var k=-EYE.y/d.y;aim.x=clamp(480+(EYE.x+d.x*k)*40,BAND.x0-20,1100);aim.y=clamp(322+(EYE.z+d.z*k)*40,BAND.y0-10,BAND.y1+10)}
   }
   document.addEventListener("pointerlockchange",function(){lock=document.pointerLockElement===cv});
   var M={
@@ -1902,7 +1903,11 @@ MODES.sniper=function(gm){
     },
     noLabels:isSn,
     camera:function(cam,t){
-      if(!isSn)return false;
+      if(!isSn){ /* runners: the camera scrolls along with you down the long alley */
+        var sk=gm.shake*.035,px=wx(gm.self.x);
+        if(cam.fov!==38){cam.fov=38;cam.updateProjectionMatrix()}
+        cam.position.set(px+(Math.random()-.5)*sk,19+(Math.random()-.5)*sk,11.2);cam.lookAt(px,0,1.1);return true}
+      if(cam.far<170){cam.far=170;cam.updateProjectionMatrix()}
       var tf=scoped?13:62;fov+=(tf-fov)*Math.min(1,gm.dtLast*10);
       if(Math.abs(cam.fov-fov)>.05){cam.fov=fov;cam.updateProjectionMatrix()}
       var v=view(t),d=dirOf(v.y,v.p,tmp);
@@ -1942,6 +1947,18 @@ MODES.sniper=function(gm){
     onShot:function(x,y){tr={x:x,y:y};tracer=.16;reload=isSn?Math.max(reload,1.3):reload;gm.ring(x,y);spatial(SFX.shot,x,y);setTimeout(SFX.bolt,650);gm.shake=Math.max(gm.shake,isSn?1:3);if(isSn)pitch=clamp(pitch+.012,-.95,-.03)},
     build:function(scene){
       var wood=L(0xffffff,T_wood()),metal=L(0xffffff,T_metal()),hz=L(0xffffff,T_hazard(24,1));
+      /* the alley is extended a long way to the west: floor, back wall, kerbs, lamps; the old west wall is taken away */
+      scene.fog=new THREE.Fog(0x07080f,60,140);
+      scene.children.forEach(function(o){if(o.isMesh&&o.geometry&&o.geometry.type==="PlaneGeometry"&&Math.abs(o.position.x+13)<.01&&Math.abs(o.rotation.y-Math.PI/2)<.01)o.visible=false});
+      var XW=wx(BAND.x0)-6,XL=-12.9-XW,XC=(XW-12.9)/2;
+      function tc(t,rx,ry){var c=t.clone();c.repeat.set(rx,ry);c.needsUpdate=true;return c}
+      var fl2=new THREE.Mesh(new THREE.PlaneGeometry(XL,15),L(0xffffff,tc(T_asphalt(),XL/3.4,15/3.4)));fl2.rotation.x=-Math.PI/2;fl2.position.set(XC,0,2.5);fl2.receiveShadow=true;scene.add(fl2);
+      var bw2=new THREE.Mesh(new THREE.PlaneGeometry(XL,7),L(0x8a8aa0,tc(T_brick(),XL/26*8,2.2)));bw2.position.set(XC,3.5,-5.05);scene.add(bw2);
+      var ew=new THREE.Mesh(new THREE.PlaneGeometry(15,7),L(0x8a8aa0,tc(T_brick(),3,2.2)));ew.rotation.y=-Math.PI/2;ew.position.set(XW,3.5,2.5);scene.add(ew);
+      bx(XL,.3,.4,L(0x1a1a20),XC,.15,-4.9,scene);
+      for(var lx=-20;lx>XW+8;lx-=15){cyl(.05,.05,3.6,5,L(0x111114),lx,1.8,-4.6,scene);var bb=new THREE.Mesh(new THREE.SphereGeometry(.16,6,4),B(0xffd9a0));bb.position.set(lx,3.7,-4.4);scene.add(bb);var pl=new THREE.PointLight(0xffb060,45,22,2);pl.position.set(lx,4.2,-3.2);scene.add(pl)}
+      var hzl=L(0xffffff,T_hazard(Math.round(XL),1));
+      bx(XL,.8,.5,hzl,XC,.4,wz(BAND.y0-8),scene);bx(XL,.8,.5,hzl,XC,.4,wz(BAND.y1+10),scene);
       bx(24,.8,.5,hz,0,.4,wz(BAND.y0-8),scene);bx(24,.8,.5,hz,0,.4,wz(BAND.y1+10),scene);
       bx(.5,.8,(BAND.y1-BAND.y0)/40+.8,hz,wx(BAND.x0-12),.4,wz((BAND.y0+BAND.y1)/2),scene);
       /* exit door at the foot of the tower */
