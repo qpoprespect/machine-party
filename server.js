@@ -34,7 +34,34 @@ function shT(c) {
   return { start, lock, strike, next: strike + 2.6 };
 }
 function shStall(p) { for (let i = 0; i < 5; i++) if (Math.abs(p.x - shCx(i)) < 62 && p.y > 110 && p.y < 292) return i; return -1; }
-const SN0 = -3000; /* Sniper Alley start line; keep in step with the client */
+const SN0 = -3000;
+/* Sniper Trench cover, generated from the seed exactly like the client does, so the server can tell who is really hidden */
+function genSnObs(seed) {
+  const r = mulberry(seed), obs = [], kinds = [{ w: 54, h: 54, k: "crate" }, { w: 44, h: 44, k: "barrel" }, { w: 96, h: 34, k: "shelf" }, { w: 64, h: 44, k: "junk" }, { w: 50, h: 70, k: "stack" }, { w: 80, h: 36, k: "pallet" }];
+  const Y0 = 216, Y1 = 470; let tries = 0;
+  while (obs.length < 140 && tries < 6000) {
+    tries++;
+    const kd = kinds[Math.floor(r() * kinds.length)], x = SN0 + 190 + r() * (850 - (SN0 + 190) - kd.w), y = Y0 + 30 + r() * (Y1 - Y0 - 60 - kd.h);
+    let ok = true;
+    for (let i = 0; i < obs.length && ok; i++) { const o = obs[i]; if (x < o.x + o.w + 40 && x + kd.w > o.x - 40 && y < o.y + o.h + 40 && y + kd.h > o.y - 40) ok = false; }
+    if (ok) obs.push({ x, y, w: kd.w, h: kd.h, hh: kd.k === "stack" ? 3.0 : kd.k === "shelf" ? 2.5 : kd.k === "pallet" ? 2.2 : kd.k === "barrel" ? 2.2 : 2.4 });
+  }
+  return obs;
+}
+/* the sniper's eye is at (968,340), 4.75 up. A target at (px,py) is covered if some obstacle's top is still above the sight line where it leaves the box */
+const SN_EYE = { x: 968, y: 340, h: 4.75 };
+function snHidden(obs, px, py, th) {
+  const dx = px - SN_EYE.x, dy = py - SN_EYE.y;
+  for (const o of obs) {
+    let u0 = 0, u1 = 1;
+    const clip = (p, q) => { if (p === 0) return q >= 0; const t = q / p; if (p < 0) { if (t > u1) return false; if (t > u0) u0 = t; } else { if (t < u0) return false; if (t < u1) u1 = t; } return true; };
+    if (clip(-dx, SN_EYE.x - o.x) && clip(dx, o.x + o.w - SN_EYE.x) && clip(-dy, SN_EYE.y - o.y) && clip(dy, o.y + o.h - SN_EYE.y)) {
+      if (u1 > u0 && SN_EYE.h + (th - SN_EYE.h) * u1 < o.hh) return true;
+    }
+  }
+  return false;
+}
+const snVisible = (obs, p) => [1.7, 1.05, 0.4].some(th => !snHidden(obs, p.x, p.y, th)); /* Sniper Alley start line; keep in step with the client */
 const MLEN = 2900, MEXIT = 2620; /* keep in step with the client */
 function genMines(seed) {
   const r = mulberry(seed), out = []; let tries = 0;
@@ -131,6 +158,7 @@ function startMini(room) {
   const meta = room.meta[room.idx], repeat = meta.ri > 0;
   const mini = { brief: !repeat, briefAt: now(), g, seed: rnd(2147483647), startAt, dur: def.dur, over: false, endTimer: null, deaths: [], holder: null, fuseEnd: 0, fuseLen: 12000, graceUntil: 0, won: -1, sniper: -1, aim: { x: 480, y: 340 }, lastShot: 0 };
   if (g === "mines") mini.mines = genMines(mini.seed);
+  if (g === "sniper") mini.obs = genSnObs(mini.seed);
   if (g === "sniper") { const c = room.players.filter(p => p.alive); mini.sniper = c.length ? c[rnd(c.length)].id : 0; }
   room.mini = mini;
   mini.msg = {
@@ -211,7 +239,7 @@ function botTick(room, dt) {
       if (p.id === mini.sniper) {
         if (t >= a.nextShot) {
           a.nextShot = t + 1800 + Math.random() * 1800;
-          const tg = room.players.filter(o => o.alive && !o.out && o.id !== p.id);
+          const tg = room.players.filter(o => o.alive && !o.out && o.id !== p.id && snVisible(mini.obs, o));
           if (tg.length) {
             const o = tg[rnd(tg.length)];
             mini.aim = { x: o.x, y: o.y }; mini.lastShot = t;
@@ -512,7 +540,7 @@ function onMessage(ws, raw) {
     mini.lastShot = now();
     const ids = Array.isArray(m.ids) ? m.ids.slice(0, 8) : [];
     broadcast(room, { t: "ev", k: "shot", x: Math.round(+m.x) || 0, y: Math.round(+m.y) || 0 });
-    ids.forEach(id => { const o = room.players[id | 0]; if (o && o.alive && !o.out && o.id !== mini.sniper) killPlayer(room, o, "shot"); });
+    ids.forEach(id => { const o = room.players[id | 0]; if (o && o.alive && !o.out && o.id !== mini.sniper && snVisible(mini.obs, o)) killPlayer(room, o, "shot"); });
   } else if (m.t === "escape" && playing && p.alive && !p.out && now() >= mini.startAt && ((mini.g === "sniper" && p.id !== mini.sniper && p.x > 860) || (mini.g === "mines" && p.x >= MEXIT - 30))) {
     p.out = true;
     broadcast(room, { t: "ev", k: "escaped", id: p.id });
