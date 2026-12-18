@@ -55,6 +55,23 @@ function send(p, msg) { if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.string
 function broadcast(room, msg) { const s = JSON.stringify(msg); room.players.forEach(p => { if (p.ws && p.ws.readyState === 1) p.ws.send(s); }); }
 const alive = room => room.players.filter(p => p.alive);
 
+/* Keep only the players that pass `keep`, renumber ids 0..n-1, and keep the host
+   role on the same player object. If the host is gone (or was somehow a bot), it
+   passes to the first connected human, then to any human; -1 if there is none.
+   Pending lobby drop timers of removed players are cancelled. */
+function reindex(room, keep) {
+  const host = room.players.find(p => p.id === room.hostId && !p.bot);
+  if (keep) {
+    room.players.forEach(p => { if (!keep(p)) { clearTimeout(p.dropTimer); p.dropTimer = null; } });
+    room.players = room.players.filter(keep);
+  }
+  room.players.forEach((p, i) => { p.id = i; });
+  const next = host && room.players.includes(host) ? host
+    : room.players.find(p => !p.bot && p.connected) || room.players.find(p => !p.bot);
+  room.hostId = next ? next.id : -1;
+  return next;
+}
+
 function roomMsg(room) {
   return {
     t: "room", code: room.code, phase: room.phase, min: MIN_PLAYERS, max: MAX_PLAYERS,
@@ -80,10 +97,9 @@ function spawns(g, n) {
 
 /* ---------- game flow ---------- */
 function startMatch(room) {
-  room.players = room.players.filter(p => p.connected);
-  if (room.players.length < MIN_PLAYERS) return;
-  room.players.forEach((p, i) => { p.id = i; p.total = 0; });
-  if (!room.players.some(p => p.id === room.hostId)) room.hostId = 0;
+  if (room.players.filter(p => p.connected).length < MIN_PLAYERS) return;
+  reindex(room, p => p.connected);
+  room.players.forEach(p => { p.total = 0; });
   room.order = ORDER_OVERRIDE.length ? ORDER_OVERRIDE : shuffle(Object.keys(GAMES));
   room.idx = 0;
   startMini(room);
@@ -337,11 +353,8 @@ function attach(room, p, ws) {
 }
 
 function removeFromLobby(room, p) {
-  const wasHost = p.id === room.hostId, host = room.players[room.hostId];
-  room.players = room.players.filter(x => x !== p);
-  room.players.forEach((x, i) => { x.id = i; });
-    if (!room.players.some(x => !x.bot)) { rooms.delete(room.code); return; }
-  room.hostId = wasHost ? (room.players.find(x => x.connected && !x.bot) || room.players.find(x => !x.bot)).id : host.id;
+  if (!room.players.includes(p)) return;
+  if (!reindex(room, x => x !== p)) { room.players.forEach(x => clearTimeout(x.dropTimer)); rooms.delete(room.code); return; }
   pushRoom(room);
 }
 
@@ -386,7 +399,7 @@ function onMessage(ws, raw) {
     addBot(room); pushRoom(room);
   } else if (m.t === "kickbot" && p.id === room.hostId && room.phase === "lobby") {
     const b = room.players.slice().reverse().find(x => x.bot);
-    if (b) { room.players = room.players.filter(x => x !== b); room.players.forEach((x, i) => { x.id = i; }); room.hostId = room.players.find(x => !x.bot).id; pushRoom(room); }
+    if (b) { reindex(room, x => x !== b); pushRoom(room); }
   } else if (m.t === "pos" && playing && p.alive) {
     const x = +m.x, y = +m.y;
     if (isFinite(x) && isFinite(y)) { p.x = Math.max(-40, Math.min(1000, x)); p.y = Math.max(0, Math.min(540, y)); }
@@ -412,9 +425,8 @@ function onMessage(ws, raw) {
     if (now() - p.lastShove > 500) { p.lastShove = now(); room.players.forEach(o => { if (o !== p) send(o, { t: "ev", k: "shove", id: p.id, x: Math.round(p.x), y: Math.round(p.y) }); }); }
   } else if (m.t === "again" && p.id === room.hostId && room.phase === "final") {
     clearTimeout(room.nextTimer);
-    room.players = room.players.filter(x => x.connected);
-    room.players.forEach((x, i) => { x.id = i; x.total = 0; });
-    room.hostId = room.players.some(x => x.id === room.hostId) ? room.hostId : 0;
+    reindex(room, x => x.connected);
+    room.players.forEach(x => { x.total = 0; });
     room.phase = "lobby"; room.mini = null; pushRoom(room);
   } else if (m.t === "leave") {
     ws.room = null; ws.player = null; p.connected = false;
@@ -428,7 +440,11 @@ function onClose(ws) {
   if (!room || !p || p.ws !== ws) return;
   p.connected = false;
   if (room.phase === "lobby") {
-    p.dropTimer = setTimeout(() => { if (!p.connected && rooms.has(room.code)) removeFromLobby(room, p); }, 30000);
+    clearTimeout(p.dropTimer);
+    p.dropTimer = setTimeout(() => {
+      p.dropTimer = null;
+      if (!p.connected && room.phase === "lobby" && rooms.get(room.code) === room && room.players.includes(p)) removeFromLobby(room, p);
+    }, 30000);
   } else if (room.phase === "mini" && room.mini && !room.mini.over && p.alive) {
     killPlayer(room, p, "quit");
   }
