@@ -1277,7 +1277,7 @@ function buildShowerEnv(scene){
   var wood=L(0xffffff,T_wood());bx(5,.2,1.0,wood,-9,.55,6.5,scene);bx(.2,.55,.8,dark,-11,.27,6.5,scene);bx(.2,.55,.8,dark,-7,.27,6.5,scene);
   var bucket=cyl(.4,.3,.7,8,L(0x3a5a8a),9.5,.35,6.4,scene);
   /* flickering strip lights */
-  var fl=[];[-6,0,6].forEach(function(x){bx(3.4,.08,.35,B(0xe8f6ee),x,6.3,0,scene);var pl2=new THREE.PointLight(0xdff4e8,70,20,2);pl2.position.set(x,5.6,0);scene.add(pl2);fl.push(pl2)});
+  var fl=[];[-6,0,6].forEach(function(x){var pl2=new THREE.PointLight(0xdff4e8,70,20,2);pl2.position.set(x,5.6,0);scene.add(pl2);fl.push(pl2)});
   var mt=motes(scene,90,26,5,12,0xdfeae4);
   return{update:function(t){mt(t);fl.forEach(function(l,k){l.intensity=70*(Math.sin(t*(7+k))>.96?.45:1)})}};
 }
