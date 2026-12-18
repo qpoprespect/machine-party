@@ -1250,7 +1250,7 @@ function buildTrenchEnv(scene,isSn){
   return{update:function(t){mt(t)}};
 }
 
-/* Shower Time: a tiled shower block with five stalls along the back wall */
+/* Shower Time: a tiled shower block with four widely spaced stalls along the back wall */
 function buildShowerEnv(scene){
   scene.background=new THREE.Color(0x0a0f0d);scene.fog=new THREE.Fog(0x0a0f0d,22,48);
   scene.add(new THREE.AmbientLight(0x7a9088,1.0));scene.add(new THREE.HemisphereLight(0x9ab8ac,0x20241e,.7));
@@ -1263,7 +1263,7 @@ function buildShowerEnv(scene){
   var back=new THREE.Mesh(new THREE.PlaneGeometry(26,7),L(0xffffff,wallT));back.position.set(0,3.5,-5.4);scene.add(back);
   [-13,13].forEach(function(x){var sw=new THREE.Mesh(new THREE.PlaneGeometry(15,7),L(0xffffff,wallT));sw.rotation.y=x<0?Math.PI/2:-Math.PI/2;sw.position.set(x,3.5,2.5);scene.add(sw)});
   var steel=L(0x8a9094),dark=L(0x1a1c1c),brass=L(0xc9a44a);
-  for(var i=0;i<5;i++){var cx=wx(200+i*140);
+  for(var i=0;i<4;i++){var cx=wx(135+i*230);
     /* floor plate, drain, head, valve, a number plate */
     var pl=new THREE.Mesh(new THREE.PlaneGeometry(3.0,4.5),L(0x6f8278));pl.rotation.x=-Math.PI/2;pl.position.set(cx,.02,wz(201));scene.add(pl);
     cyl(.28,.28,.05,10,dark,cx,.05,wz(215),scene);
@@ -1271,7 +1271,7 @@ function buildShowerEnv(scene){
     bx(.3,.3,.2,brass,cx+.8,1.6,-5.3,scene);
     var nm=tex("shn"+i,64,32,function(c,w,h){c.fillStyle="#17120e";c.fillRect(0,0,w,h);c.fillStyle="#f2c230";c.font="bold 26px Impact,sans-serif";c.textAlign="center";c.fillText(String(i+1),w/2,h-6)});
     var np=new THREE.Mesh(new THREE.PlaneGeometry(.9,.45),new THREE.MeshBasicMaterial({map:nm}));np.position.set(cx,4.5,-5.35);scene.add(np)}
-  for(i=0;i<=5;i++){var dx=wx(130+i*140);bx(.14,3.6,4.55,L(0x8a9a92),dx,1.8,wz(201),scene)}
+  for(i=0;i<4;i++){[-67,67].forEach(function(o){bx(.14,3.6,4.55,L(0x8a9a92),wx(135+i*230+o),1.8,wz(201),scene)})}
   bx(26,.4,.2,dark,0,.2,-5.3,scene);
   /* benches, drain grates, buckets: the edges of the room */
   var wood=L(0xffffff,T_wood());bx(5,.2,1.0,wood,-9,.55,6.5,scene);bx(.2,.55,.8,dark,-11,.27,6.5,scene);bx(.2,.55,.8,dark,-7,.27,6.5,scene);
@@ -1996,14 +1996,14 @@ MODES.barrel=function(gm){
 
 /* ---- Shower Time ---- */
 MODES.shower=function(gm){
-  var CX=function(i){return 200+140*i},NDR=48;
+  var CX=function(i){return 135+230*i},NDR=48;
   function T(c){var start=0,lock=10,strike=13.8,i;for(i=1;i<=c;i++){start=strike+2.6;lock=start+6.5;strike=lock+3.8}return{start:start,lock:lock,strike:strike,next:strike+2.6}}
   function state(t){var c=0;while(c<3&&t>=T(c).next)c++;var q=T(c);return{c:c,T:q,on:t>=q.lock&&t<q.strike+.9,locked:t>=q.lock}}
   var drops=[],giant=null,gp=null,pick=-1,pickC=-1,pickAt=0,strikeAt=-99,glow=[],struck=-1,steam=[],lastOn=false;
-  function inStall(p){for(var i=0;i<5;i++)if(Math.abs(p.x-CX(i))<62&&p.y>110&&p.y<292)return i;return-1}
+  function inStall(p){for(var i=0;i<4;i++)if(Math.abs(p.x-CX(i))<62&&p.y>110&&p.y<292)return i;return-1}
   return{
     build:function(scene){
-      for(var i=0;i<5;i++){
+      for(var i=0;i<4;i++){
         var cx=wx(CX(i)),pos=new Float32Array(NDR*3),sp=[];
         for(var k=0;k<NDR;k++){pos[k*3]=cx+(Math.random()-.5)*1.5;pos[k*3+1]=Math.random()*3.6;pos[k*3+2]=-4.9+(Math.random()*1.9);sp.push(5+Math.random()*3)}
         var g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(pos,3));
@@ -2013,11 +2013,11 @@ MODES.shower=function(gm){
         drops.push({pts:pts,pos:pos,sp:sp,g:g,mist:mist});glow.push(gl)}
       /* the giant */
       gp={id:90,walk:0,amp:0,mv:false,stage:0,x:1180,y:352,ang:-Math.PI/2,alive:true,lastStep:0,name:"",air:0};
-      giant=buildWorker(9,9,0,1);giant.root.scale.set(2.5,2.5,2.5);giant.root.visible=false;scene.add(giant.root);
+      giant=buildWorker(5,9,0,1);giant.root.scale.set(2.5,2.5,2.5);giant.root.visible=false;scene.add(giant.root);
     },
     update:function(dt,t){
-      gm.move(dt,172,{x0:24,x1:936,y0:124,y1:520});
-      for(var i=0;i<6;i++)gm.collideRect(130+i*140-5,110,10,182,13);
+      if(!state(Math.max(0,t)).locked){gm.move(dt,172,{x0:24,x1:936,y0:124,y1:520});
+      for(var i=0;i<4;i++){gm.collideRect(CX(i)-67,110,10,182,13);gm.collideRect(CX(i)+57,110,10,182,13)}}
     },
     onEv:function(){},
     render:function(t,dt){

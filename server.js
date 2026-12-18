@@ -19,7 +19,7 @@ const GAMES = {
   laser:  { title: "Spin Cycle",     dur: 40, rule: "Run around freely. Then lasers grow out of the middle one by one and start to spin. Jump them. They keep spinning faster and faster.", hint: "Move: WASD or arrows   Jump: SPACE" },
   barrel: { title: "Hot Barrel",     dur: 75, rule: "Whoever holds the barrel when it pops is done. Touch someone to pass it.", hint: "Move: WASD or arrows" },
   sniper: { title: "Sniper Trench",   dur: 95, rule: "A prison break. Everyone runs up a long trench full of cover towards the gate. One of you is the sniper in the tower above the woods. Hide behind the cover, then run.", hint: "Runners: WASD   Sniper: mouse to look, click to shoot, right-click or Z to scope" },
-  shower: { title: "Shower Time",   dur: 57, rule: "Five showers. Walk into one and stand there. The water comes on, then the giant picks a shower. Anyone inside it dies. Anyone not in a shower is dragged in by the giant.", hint: "Move: WASD or arrows   Stand inside a shower stall" },
+  shower: { title: "Shower Time",   dur: 57, rule: "Four showers, far apart. Walk into one and stand there. When the timer runs out you freeze. Anyone not in a shower dies. The giant then picks a shower. Anyone inside it dies. ", hint: "Move: WASD or arrows   Stand inside a shower stall" },
   mines:  { title: "Dead Ground",    dur: 60, rule: "A long minefield with a shredder tractor behind you. Press SPACE to fire your sonar and spot the mines. Lose your legs once, you crawl. Twice, you're done. Mines hurt everyone nearby. Reach the exit truck at the far end to survive.", hint: "Move: WASD or arrows   Sonar: SPACE (or the button)" },
   chug:   { title: "Chug Off",       dur: 30, rule: "Mash SPACE to chug your beer. First to finish wins the round. Everyone who lost smashes their bottle over the winner's head, and the winner takes it.", hint: "Mash SPACE (or tap ACT)" },
   sort:   { title: "Sort-O-Matic",   dur: 28, rule: "Match the colours to the chutes. Lowest score gets recycled.", hint: "Chutes: A S D  (or J K L, or tap)" },
@@ -27,13 +27,13 @@ const GAMES = {
 };
 function mulberry(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 /* Shower Time: stall i is centred at 200+140i (half width 62), y 110..292; the cycle timeline is shared with the client */
-const SH_CYC = 4, shCx = i => 200 + 140 * i;
+const SH_CYC = 4, shCx = i => 135 + 230 * i;
 function shT(c) {
   let start = 0, lock = 10, strike = 13.8;
   for (let i = 1; i <= c; i++) { start = strike + 2.6; lock = start + 6.5; strike = lock + 3.8; }
   return { start, lock, strike, next: strike + 2.6 };
 }
-function shStall(p) { for (let i = 0; i < 5; i++) if (Math.abs(p.x - shCx(i)) < 62 && p.y > 110 && p.y < 292) return i; return -1; }
+function shStall(p) { for (let i = 0; i < 4; i++) if (Math.abs(p.x - shCx(i)) < 62 && p.y > 110 && p.y < 292) return i; return -1; }
 const SN0 = -3000;
 /* Sniper Trench cover, generated from the seed exactly like the client does, so the server can tell who is really hidden */
 function genSnObs(seed) {
@@ -254,7 +254,7 @@ function botTick(room, dt) {
       }
     } else if (mini.g === "shower") {
       const sh = mini.sh || { c: 0, stage: 0 };
-      if (a.shc !== sh.c) { a.shc = sh.c; a.sx = shCx(rnd(5)) + (Math.random() - 0.5) * 70; a.sy = 160 + Math.random() * 100; a.jit = Math.random() * 2; }
+      if (a.shc !== sh.c) { a.shc = sh.c; a.sx = shCx(rnd(4)) + (Math.random() - 0.5) * 70; a.sy = 160 + Math.random() * 100; a.jit = Math.random() * 2; }
       if (sh.stage === 0) botGo(p, a.sx, a.sy, 120, dt);
     } else if (mini.g === "mines") {
       let vx = 1, vy = (a.ty2 - p.y) / 200;
@@ -441,7 +441,7 @@ function tickRoom(room) {
       if (sh.stage === 0 && tt >= T.lock) {
         sh.stage = 1;
         const occ = []; room.players.forEach(p => { if (p.alive) { const s = shStall(p); if (s >= 0 && !occ.includes(s)) occ.push(s); } });
-        sh.stall = occ.length && Math.random() < 0.8 ? occ[rnd(occ.length)] : rnd(5);
+        sh.stall = occ.length && Math.random() < 0.8 ? occ[rnd(occ.length)] : rnd(4);
         broadcast(room, { t: "ev", k: "shlock", c: sh.c, stall: sh.stall });
         room.players.forEach(p => { if (p.alive && shStall(p) < 0) killPlayer(room, p, "late"); });
       } else if (sh.stage === 1 && tt >= T.strike) {
@@ -525,8 +525,8 @@ function onMessage(ws, raw) {
     const b = room.players.slice().reverse().find(x => x.bot);
     if (b) { room.players = room.players.filter(x => x !== b); room.players.forEach((x, i) => { x.id = i; }); room.hostId = room.players.find(x => !x.bot).id; pushRoom(room); }
   } else if (m.t === "pos" && playing && p.alive) {
-    const x = +m.x, y = +m.y;
-    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-4000, Math.min(3200, x)); p.y = Math.max(0, Math.min(540, y)); }
+    const x = +m.x, y = +m.y, frozen = mini.g === "shower" && mini.sh && mini.sh.stage >= 1;
+    if (isFinite(x) && isFinite(y) && !frozen) { p.x = Math.max(-4000, Math.min(3200, x)); p.y = Math.max(0, Math.min(540, y)); }
     p.air = m.a ? 1 : 0; p.face = m.f < 0 ? -1 : 1;
     if (mini.g === "sniper" && p.id === mini.sniper && isFinite(+m.ax) && isFinite(+m.ay)) mini.aim = { x: Math.max(-4000, Math.min(1100, +m.ax)), y: Math.max(0, Math.min(540, +m.ay)) };
     if (mini.g === "sort" && isFinite(+m.s)) p.s = Math.max(-99, Math.min(999, Math.round(+m.s)));
