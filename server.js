@@ -116,6 +116,7 @@ const alive = room => room.players.filter(p => p.alive);
 function roomMsg(room) {
   return {
     t: "room", code: room.code, phase: room.phase, min: MIN_PLAYERS, max: MAX_PLAYERS,
+    off: room.off || [], games: Object.keys(GAMES).map(k => ({ k, title: GAMES[k].title })),
     players: room.players.map(p => ({ id: p.id, name: p.name, bot: !!p.bot, host: p.id === room.hostId, connected: p.connected, hat: p.hat, col: p.col, bio: p.bio, total: p.total }))
   };
 }
@@ -145,7 +146,12 @@ function startMatch(room) {
   if (room.players.length < MIN_PLAYERS) return;
   room.players.forEach((p, i) => { p.id = i; p.total = 0; });
   if (!room.players.some(p => p.id === room.hostId)) room.hostId = 0;
-  const picks = ORDER_OVERRIDE.length ? ORDER_OVERRIDE : shuffle(Object.keys(GAMES)).slice(0, NGAMES);
+  const pool = Object.keys(GAMES).filter(k => !(room.off || []).includes(k));
+  let picks = ORDER_OVERRIDE.length ? ORDER_OVERRIDE : [];
+  if (!picks.length) { /* five different games when the pool allows it; a small pool just repeats games */
+    while (picks.length < NGAMES) picks = picks.concat(shuffle(pool.length ? pool : Object.keys(GAMES)));
+    picks = picks.slice(0, NGAMES);
+  }
   room.order = []; room.meta = [];
   picks.forEach((g, gi) => { for (let ri = 0; ri < ROUNDS; ri++) { room.order.push(g); room.meta.push({ gi, ri, games: picks.length, rounds: ROUNDS }); } });
   room.idx = 0;
@@ -562,6 +568,10 @@ function onMessage(ws, raw) {
   if (m.t === "start" && p.id === room.hostId && room.phase === "lobby") {
     if (room.players.filter(x => x.connected).length < MIN_PLAYERS) return send(p, { t: "error", msg: "You need at least 2 players." });
     startMatch(room);
+  } else if (m.t === "games" && p.id === room.hostId && room.phase === "lobby") {
+    const off = Array.isArray(m.off) ? m.off.filter(k => GAMES[k]).slice(0, 40) : [];
+    if (off.length >= Object.keys(GAMES).length) return send(p, { t: "error", msg: "Leave at least one game on." });
+    room.off = Array.from(new Set(off)); pushRoom(room);
   } else if (m.t === "addbot" && p.id === room.hostId && room.phase === "lobby") {
     if (room.players.length >= MAX_PLAYERS) return send(p, { t: "error", msg: "The room is full." });
     addBot(room); pushRoom(room);

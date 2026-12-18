@@ -765,8 +765,17 @@ function vLobby(){
   return h("div",{style:"display:grid;gap:10px;margin-top:4px"},
     h("span",{class:"mlbl",text:"Room code"}),h("div",{class:"code4",text:r.code}),
     h("div",{class:"minfo",text:isHost?(ready<r.min?"Waiting for "+(r.min-ready)+" more. Send them the code, or add a bot.":"You're the boss. Start when ready."):"Waiting for the boss to start."}),
-    h("div",{class:"minfo",text:ready+" / "+r.max+" on the floor"}),dock);
+    h("div",{class:"minfo",text:ready+" / "+r.max+" on the floor"}),vGames(r,isHost),dock);
 }
+function vGames(r,isHost){
+  var off=r.off||[],on=(r.games||[]).length-off.length;
+  var box=h("div",{style:"display:grid;gap:6px"},h("span",{class:"mlbl",text:"Mini-games ("+on+" on)"+(isHost?"  tap to switch off":"")}));
+  var grid=h("div",{style:"display:flex;flex-wrap:wrap;gap:6px"});
+  (r.games||[]).forEach(function(g){var isOff=off.indexOf(g.k)>=0;
+    var b=h("button",{class:"boxbtn",type:"button",text:(isOff?"OFF  ":"")+g.title,style:"padding:6px 10px;font-size:15px;"+(isOff?"opacity:.4;text-decoration:line-through":""),disabled:!isHost,onclick:function(){
+      var n=isOff?off.filter(function(k){return k!==g.k}):off.concat([g.k]);if(n.length>=r.games.length)return;tx({t:"games",off:n})}});
+    grid.appendChild(b)});
+  box.appendChild(grid);return box}
 function leave(){tx({t:"leave"});session=null;try{sessionStorage.removeItem("mp-session")}catch(e){}history.replaceState(null,"","#");S.view="home";S.room=null;leaveGame();render()}
 function vFinal(){
   var rows=S.final.rows,ul=h("ul",{class:"rank"}),isHost=S.room&&S.room.players.some(function(p){return p.id===S.me&&p.host});
