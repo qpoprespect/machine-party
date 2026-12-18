@@ -23,9 +23,9 @@ const GAMES = {
 function mulberry(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function genMines(seed) {
   const r = mulberry(seed), out = []; let tries = 0;
-  while (out.length < 46 && tries++ < 2000) {
+  while (out.length < 22 && tries++ < 3000) {
     const x = 330 + r() * 580, y = 140 + r() * 360;
-    if (out.every(m => (m.x - x) ** 2 + (m.y - y) ** 2 > 38 * 38)) out.push({ x, y, boom: false });
+    if (out.every(m => (m.x - x) ** 2 + (m.y - y) ** 2 > 72 * 72)) out.push({ x, y, boom: false });
   }
   return out;
 }
@@ -436,7 +436,7 @@ function onClose(ws) {
 }
 
 /* ---------- http + websocket ---------- */
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".wav": "audio/wav" };
 const server = http.createServer((req, res) => {
   const url = req.url.split("?")[0];
   if (url === "/healthz") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("ok"); }

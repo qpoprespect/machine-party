@@ -1,6 +1,6 @@
 # Death Party
 
-Multiplayer 3D factory mini-games where survival is optional (2 to 5 players). Node + WebSockets + three.js (bundled in public/vendor), no build step.
+Multiplayer 3D back-alley death games where survival is optional (2 to 5 players). Node + WebSockets + three.js (bundled in public/vendor), no build step.
 
 No friends online? Pick "Play alone with bots" on the start screen, or use Add bot / Remove bot in the lobby (the host can add bots up to the 5-player cap).
 
@@ -19,3 +19,5 @@ New > Web Service > pick the repo. Build `npm install`, start `npm start` (or us
 Rooms are kept in memory, so a restart ends running matches. Free plan sleeps when idle.
 
 Debug: `MP_ORDER=laser,press npm start` forces the game order.
+
+Music: put a track at `public/music/theme.mp3` (or `.ogg`, `.m4a`, `.wav`) and it loops quietly in the background. The Sound button mutes it.
