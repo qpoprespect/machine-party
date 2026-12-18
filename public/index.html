@@ -531,7 +531,8 @@ function buildWaitingRoom(scene){
   return{update:function(t){mt(t);bl.intensity=60+Math.sin(t*17)*2+Math.sin(t*4.1)*4+(Math.sin(t*.7)>.985?-22:0)}};
 }
 var MENU_CHAIRS=[{x:2.9,z:1.4,yaw:.35},{x:.9,z:.3,yaw:-.7},{x:4.6,z:-.7,yaw:.9},{x:1.9,z:-1.7,yaw:-.2},{x:5.4,z:2.2,yaw:-2.2,tip:1},{x:-1.1,z:1.9,yaw:1.3},{x:3.6,z:-2.1,yaw:2.6},{x:-.2,z:-1.5,yaw:.15}];
-function slotPos(i){var row=i%2,k=Math.floor(i/2);return{x:-1.5+k*2.1+(row?1.05:0),z:row?-1.0:1.3}}
+/* on wide screens the menu panel covers the left third, so the row of seats starts right of it */
+function slotPos(i){var row=i%2,k=Math.floor(i/2),dx=window.innerWidth/window.innerHeight>1.2?2.6:0;return{x:-1.5+dx+k*2.1+(row?1.05:0),z:row?-1.0:1.3}}
 function chairYaw(x){return clamp(-(x-2)*.06,-.35,.35)}
 function chairTarget(i){return BG&&BG.layout==="menu"?{x:MENU_CHAIRS[i].x,z:MENU_CHAIRS[i].z,yaw:MENU_CHAIRS[i].yaw,tip:MENU_CHAIRS[i].tip}:{x:slotPos(i).x,z:slotPos(i).z,yaw:chairYaw(slotPos(i).x),tip:0}}
 function bgSize(){
