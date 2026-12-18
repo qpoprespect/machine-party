@@ -4,7 +4,8 @@ Multiplayer 3D back-alley death games where survival is optional (2 to 5 players
 
 No friends online? Pick "Play alone with bots" on the start screen, or use Add bot / Remove bot in the lobby (the host can add bots up to the 5-player cap).
 
-Eight games, shuffled each match: Press Panic, Shredder Belt, Spin Cycle, Hot Barrel, Sniper Alley, Dead Ground, Chug Off, Sort-O-Matic.
+Nine games, shuffled each match: Press Panic, Shredder Belt, Spin Cycle, Hot Barrel, Sniper Alley, Dead Ground, Chug Off, Sort-O-Matic, Last Bulb.
+Last Bulb: twelve bare bulbs over the alley. The doomed ones flicker, then the lights go out; anyone not standing in a pool under a surviving bulb is taken by something in the dark. Fewer bulbs survive each blackout. SPACE shoves.
 Chug Off: mash SPACE to chug a beer; the winner gets a bottle smashed over their head by everyone else (and dies).
 Dead Ground: a minefield with a sonar ping every 2s and a shredder tractor creeping east. One hit (mine, blast next to you, or tractor) takes your legs and you crawl; two kills you.
 Sniper Alley: one player is a first-person sniper in a tower (mouse to look, click to shoot, right-click or Z to scope); everyone else runs the alley to the exit. Shot players spectate until the next game.
@@ -47,6 +48,6 @@ Plain ES modules served as-is (no build step). `public/index.html` holds only th
 | `public/js/game.js` | `makeGame`: the per-game object (players, snapshots, deaths, particles, movement, 3D draw) |
 | `public/js/hud.js` | Scoreboard, timer, briefing terminal intro, YOU marker, results overlay, vignette |
 | `public/js/modes.js` | `MODES` registry the mini-games add themselves to |
-| `public/js/games/<key>.js` | One mini-game each: `press`, `belt`, `laser`, `barrel`, `sniper`, `mines`, `chug`, `sort` |
+| `public/js/games/<key>.js` | One mini-game each: `press`, `belt`, `laser`, `barrel`, `sniper`, `mines`, `chug`, `sort`, `dark` (Last Bulb) |
 
 An imported binding is read-only, so a value that several modules reassign lives on `st` in `state.js` (for example `st.G` is the running game). To add a mini-game, create `public/js/games/<key>.js` that sets `MODES.<key>`, and import it in `main.js`.

@@ -5,6 +5,7 @@ import * as SkeletonUtils from "/vendor/SkeletonUtils.js";
 import {BODY,NHAT} from "./constants.js";
 import {stepSfx} from "./sound.js";
 import {tex,L,LS,B,bx,cyl,outline} from "./gl.js";
+import {clamp} from "./helpers.js";
 /* hats, mirrors the 2D set */
 export function buildHat(k){
   var g=new THREE.Group(),m;
@@ -59,7 +60,7 @@ function buildJan(col,hat,num,bio){
   [["LeftArm","LeftForeArm"],["LeftForeArm","LeftHand"],["RightArm","RightForeArm"],["RightForeArm","RightHand"]].forEach(function(a){rdir[a[0]]=pw(a[1]).sub(pw(a[0])).normalize()});
   var legL=new THREE.Group(),legR=new THREE.Group(),shinL=new THREE.Group(),shinR=new THREE.Group(),armL=new THREE.Group(),armR=new THREE.Group(),head=new THREE.Group();
   var stumps=new THREE.Group();[-1,1].forEach(function(sd){var m=new THREE.Mesh(new THREE.SphereGeometry(.12,8,6),L(0x6a1010));m.position.set(sd*.12,1.0,0);stumps.add(m)});stumps.visible=false;bob.add(stumps);
-  var w={root:root,bob:bob,legL:legL,legR:legR,shinL:shinL,shinR:shinR,stumps:stumps,armL:armL,armR:armR,head:head,shadow:sh,prop:null,jan:true,_fr:-1};
+  var w={hipH:pw("Hips").y*1.12,root:root,bob:bob,legL:legL,legR:legR,shinL:shinL,shinR:shinR,stumps:stumps,armL:armL,armR:armR,head:head,shadow:sh,prop:null,jan:true,_fr:-1};
   var qa=new THREE.Quaternion(),qb=new THREE.Quaternion(),qc=new THREE.Quaternion(),ex=new THREE.Euler(),ax=new THREE.Vector3(1,0,0),az=new THREE.Vector3(0,0,1),tmp=new THREE.Vector3();
   function Q(pr,out){ex.set(pr.rotation.x,pr.rotation.y,pr.rotation.z,"XYZ");return out.setFromEuler(ex)}
   function setB(k,D){var b=B[k];if(!b)return;var P=relQ(b.parent,mg).invert();b.quaternion.copy(P).multiply(D).multiply(rest[k])}
@@ -75,20 +76,61 @@ function buildJan(col,hat,num,bio){
     if(kind==="smoke"){if(sd<0)return[new V3(-.1,-.95,.25),new V3(.95,.1,.35)];
       return[new V3(.15+.3*e,-.85+.5*e,.4+.4*e),new V3(-.3-.15*e,-.25+1.1*e,.9-.55*e)]}
     return null}
+  var alen={};["Right","Left"].forEach(function(sd){alen[sd]=[pw(sd+"ForeArm").distanceTo(pw(sd+"Arm")),pw(sd+"Hand").distanceTo(pw(sd+"ForeArm"))]});
+  function mp(k){var v=new THREE.Vector3();B[k].getWorldPosition(v);return mg.worldToLocal(v)}
+  /* two-bone IK in model space: directions for upper arm and forearm so the wrist lands on P */
+  function ik(side,P,pole){
+    var S=mp(side+"Arm"),l1=alen[side][0],l2=alen[side][1],d=P.clone().sub(S),dist=clamp(d.length(),.05,(l1+l2)*.995);d.normalize();
+    var ca=clamp((l1*l1+dist*dist-l2*l2)/(2*l1*dist),-1,1),hgt=l1*Math.sqrt(1-ca*ca),pp=pole.clone().addScaledVector(d,-pole.dot(d)).normalize();
+    var E=S.clone().addScaledVector(d,l1*ca).addScaledVector(pp,hgt);
+    return[E.clone().sub(S).normalize(),S.clone().addScaledVector(d,dist).sub(E).normalize()]}
+  /* The arm bones and the visible arm mesh disagree in this model (its bind pose is not its rest pose),
+     so the seated poses aim the *mesh*: vertex groups give where the hand, fingers and face really are,
+     and the IK target is shifted by the measured mesh-vs-bone wrist offset. */
+  var skin=null,VG={};
+  mg.traverse(function(o){if(o.isSkinnedMesh&&/Body/.test(o.name))skin=o});
+  if(skin){var sI=skin.geometry.attributes.skinIndex,sW=skin.geometry.attributes.skinWeight,bl=skin.skeleton.bones;
+    [["LW",["LeftHand"]],["RW",["RightHand"]],["LG",["LeftHandIndex2","LeftHandMiddle2"]],["LI",["LeftHandIndex1"]],["LP",["LeftHandPinky1","LeftHandRing1"]],["HD",["Head"]]].forEach(function(g){
+      var ids=g[1].map(function(k){return bl.indexOf(B[k])}),out=[];
+      for(var vi=0;vi<sI.count;vi++){var wt=0;for(var c=0;c<4;c++)if(ids.indexOf(sI.getComponent(vi,c))>=0)wt+=sW.getComponent(vi,c);if(wt>.5)out.push(vi)}
+      if(g[0]==="HD")out=out.filter(function(v,k){return k%12===0});VG[g[0]]=out})}
+  var _vp=new THREE.Vector3();
+  function meshPt(k){var l=VG[k],acc=new THREE.Vector3();if(!l||!l.length)return null;
+    for(var n=0;n<l.length;n++){skin.getVertexPosition(l[n],_vp);skin.localToWorld(_vp);acc.add(mg.worldToLocal(_vp))}return acc.multiplyScalar(1/l.length)}
+  var corr={Right:new THREE.Vector3(),Left:new THREE.Vector3()},gripOff=new THREE.Vector3(0,.05,.1),headC=null;
+  function ikTargets(){
+    var pz=w.pose;w._ik=null;if(!pz||pz.m<.001||(pz.kind!=="smoke"&&pz.kind!=="lap"))return;
+    var kR=mp("RightLeg"),kL=mp("LeftLeg"),out={};
+    /* right hand rests on top of the right knee; the left one too unless it is busy with the cigarette */
+    out.Right=ik("Right",kR.clone().add(new V3(-.05,.09,-.06)).sub(corr.Right),new V3(-1,-.4,-.5));
+    var restL=kL.clone().add(new V3(.05,.09,-.07)),e=pz.e||0,tgt=restL;
+    if(pz.kind==="smoke"&&headC){var mouth=headC.clone().add(new V3(0,-.11,.13));tgt=restL.clone().lerp(mouth.sub(gripOff),e)}
+    out.Left=ik("Left",tgt.sub(corr.Left),new V3(.8,-1,-.3));
+    w._ik=out}
+  function measure(){
+    if(!skin||!w.pose||w.pose.m<.001)return;
+    ["Right","Left"].forEach(function(sd){var mw=meshPt(sd==="Right"?"RW":"LW");if(mw)corr[sd].lerp(mw.sub(mp(sd+"Hand")),.35)});
+    var lw=meshPt("LW"),lg=meshPt("LG");if(lw&&lg)gripOff.lerp(lg.sub(lw),.35);
+    if(w.pose.kind==="smoke"){var hc=meshPt("HD");if(hc)headC=headC?headC.lerp(hc,.5):hc}}
   function arm(sideName,pr,hang,sd){
     var Dp=Q(pr,new THREE.Quaternion()).multiply(qa.setFromAxisAngle(az,hang)).clone(),Df=qb.setFromAxisAngle(ax,-.3).clone().multiply(Dp),pz=w.pose,m=pz?pz.m:0;
-    if(m>0.001){var T=poseT(pz.kind,sd,pz.e||0);
+    if(m>0.001){var T=w._ik?w._ik[sideName]:poseT(pz.kind,sd,pz.e||0);
       if(T){Dp.slerp(new THREE.Quaternion().setFromUnitVectors(rdir[sideName+"Arm"],T[0].normalize()),m);Df.slerp(new THREE.Quaternion().setFromUnitVectors(rdir[sideName+"ForeArm"],T[1].normalize()),m)}}
     setB(sideName+"Arm",Dp);setB(sideName+"ForeArm",Df)}
   function sync(){
     limb("Right",legL,shinL);limb("Left",legR,shinR);
+    B.Hips.updateMatrixWorld(true);ikTargets();
     arm("Right",armL,.72,-1);arm("Left",armR,-.72,1);
     setB("Head",qc.setFromAxisAngle(ax,.15+(w.pose?w.pose.m*.22:0)).clone());
     B.Hips.updateMatrixWorld(true);
     var hq=relQ(B.Head,mg),hp=new THREE.Vector3().setFromMatrixPosition(B.Head.matrixWorld);bob.worldToLocal(hp);
     if(w.hat){w.hat.position.copy(hp).add(new THREE.Vector3(0,.13,.01).applyQuaternion(hq));w.hat.quaternion.copy(hq)}
-    if(w.cig){var hw=new THREE.Vector3().setFromMatrixPosition((B.LeftHandIndex2||B.LeftHand).matrixWorld),fw=new THREE.Vector3().setFromMatrixPosition(B.LeftForeArm.matrixWorld);root.worldToLocal(hw);root.worldToLocal(fw);
-      var dir=hw.clone().sub(fw).normalize();w.cig.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir);w.cig.position.copy(hw).addScaledVector(dir,-.01)}}
+    measure();
+    if(w.cig&&skin){
+      /* pinched between the (visible) index and middle fingers, lying across the knuckles, lit end out past the index */
+      var g=meshPt("LG"),li=meshPt("LI"),lp=meshPt("LP");
+      if(g&&li&&lp){var tw=function(v){return root.worldToLocal(mg.localToWorld(v))};g=tw(g);var dir=tw(li).sub(tw(lp)).normalize();
+        w.cig.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir);w.cig.position.copy(g).addScaledVector(dir,.045)}}}
   w.sync=sync;
   if(first)first.onBeforeRender=function(r){var f=r.info.render.frame;if(w._fr===f)return;w._fr=f;sync()};
   w.attachCig=function(c){root.add(c);w.cig=c};

@@ -12,7 +12,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 
 module.exports = function makeBots(deps) {
-  const { killPlayer, broadcast, checkEnd, declareWin, now, rnd, mulberry, CHUG_GOAL } = deps;
+  const { killPlayer, broadcast, checkEnd, declareWin, now, rnd, mulberry, CHUG_GOAL, GAMES, genDark, darkSafe, DARK_BULBS } = deps;
 
   /* ===== hazard schedules (ports of the client generators) ===== */
   const PRESS = { COLS: 8, ROWS: 4, TW: 115, TH: 100.5, SLAM: 0.28 };
@@ -439,6 +439,28 @@ module.exports = function makeBots(deps) {
         while (a.acc >= 1 && mini.won < 0) { a.acc--; p.chug++; if (p.chug >= CHUG_GOAL) declareWin(room, p); }
       } else if (mini.g === "sort") {
         p.s = Math.floor(el * a.sRate);
+      } else if (mini.g === "dark") {
+        const cyc = (mini.dark || (mini.dark = genDark(mini.seed, GAMES.dark.dur))).find(c => el < c.at + c.len);
+        if (!cyc) continue;
+        if (el >= cyc.warnAt) {
+          if (a.cyc !== cyc) {
+            a.cyc = cyc;
+            const pool = Math.random() < 0.2 ? DARK_BULBS.map((b, i) => i) : cyc.safe;
+            a.tb = pool.reduce((b, i) => ((DARK_BULBS[i].x - p.x) ** 2 + (DARK_BULBS[i].y - p.y) ** 2 < (DARK_BULBS[b].x - p.x) ** 2 + (DARK_BULBS[b].y - p.y) ** 2 ? i : b), pool[0]);
+            const ang = Math.random() * 6.283, rr = Math.random() * cyc.rad * 0.5;
+            a.tx = DARK_BULBS[a.tb].x + Math.cos(ang) * rr; a.ty = DARK_BULBS[a.tb].y + Math.sin(ang) * rr;
+            a.spd = 125 + Math.random() * 45;
+          }
+          botGo(p, a.tx, a.ty, a.spd, dt);
+          if (t >= a.nextShot && Math.random() < 0.04) {
+            const v = room.players.find(o => o !== p && o.alive && !o.bot && (o.x - p.x) ** 2 + (o.y - p.y) ** 2 < 40 * 40);
+            if (v) { a.nextShot = t + 1500; broadcast(room, { t: "ev", k: "shove", id: p.id, x: Math.round(p.x), y: Math.round(p.y) }); }
+          }
+        } else {
+          if (t >= a.retarget) { a.retarget = t + 900 + Math.random() * 1200; const b = DARK_BULBS[rnd(DARK_BULBS.length)]; a.tx = b.x + (Math.random() - 0.5) * 80; a.ty = b.y + (Math.random() - 0.5) * 60; }
+          botGo(p, a.tx, a.ty, 95, dt);
+        }
+        if (el >= cyc.at && !darkSafe(cyc, p.x, p.y)) killPlayer(room, p, "dark");
       }
     }
   }

@@ -28,6 +28,7 @@ export var CAPTION={
   mow:["{n} was mulched by the tractor.","{n} met the shredder.","{n} became lawn."],
   mine:["{n} found a mine the hard way.","{n} stepped on the wrong square.","{n} was blown to bits."],
   bottle:["{n} won the chug. Everyone hit them with a bottle.","{n} won and was thanked with glass.","{n} is the champion. Was."],
+  dark:["{n} was taken by something in the dark.","{n} stood in the wrong shadow.","{n} went to check the fuse box.","Something in the dark ate {n}."],
   quit:["{n} clocked out early."]
 };
 

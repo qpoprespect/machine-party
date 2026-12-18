@@ -18,7 +18,8 @@ const GAMES = {
   sniper: { title: "Sniper Alley",   dur: 45, rule: "One of you is the sniper up in the tower. Everyone else must reach the door under it. Hide behind the junk.", hint: "Runners: WASD   Sniper: mouse to look, click to shoot, right-click or Z to scope" },
   mines:  { title: "Dead Ground",    dur: 55, rule: "A minefield. Your sonar pings every 2 seconds. A shredder tractor is coming. Lose your legs once, you crawl. Twice, you're done. Mines hurt everyone nearby.", hint: "Move: WASD or arrows   Keep moving east" },
   chug:   { title: "Chug Off",       dur: 30, rule: "Mash SPACE to chug your beer. First to finish wins. Then everyone smashes their bottle over the winner's head. Winning is a mistake.", hint: "Mash SPACE (or tap ACT)" },
-  sort:   { title: "Sort-O-Matic",   dur: 28, rule: "Match the colours to the chutes. Lowest score gets recycled.", hint: "Chutes: A S D  (or J K L, or tap)" }
+  sort:   { title: "Sort-O-Matic",   dur: 28, rule: "Match the colours to the chutes. Lowest score gets recycled.", hint: "Chutes: A S D  (or J K L, or tap)" },
+  dark:   { title: "Last Bulb",      dur: 42, rule: "The bulbs are dying. When the lights go out, be standing under one that's still on. Something lives in the dark.", hint: "Move: WASD or arrows   Shove: SPACE   Flickering = doomed" }
 };
 function mulberry(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function genMines(seed) {
@@ -29,6 +30,20 @@ function genMines(seed) {
   }
   return out;
 }
+/* Last Bulb: same schedule as MODES.dark on the client (mulberry === rng) */
+const DARK_BULBS = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) DARK_BULBS.push({ x: 180 + c * 200, y: 190 + r * 135 });
+function genDark(seed, dur) {
+  const r = mulberry(seed), out = []; let t = 2.5, i = 0;
+  while (t < dur + 2) {
+    const calm = Math.max(0.8, 2.2 - i * 0.15), warn = Math.max(1.7, 2.2 - i * 0.06), len = 1.4;
+    const n = Math.max(1, 5 - Math.floor(i * 0.6)), rad = Math.max(50, 84 - i * 4), safe = [];
+    while (safe.length < n) { const v = Math.floor(r() * DARK_BULBS.length); if (safe.indexOf(v) < 0) safe.push(v); }
+    out.push({ s: t, warnAt: t + calm, at: t + calm + warn, len, safe, rad });
+    t += calm + warn + len; i++;
+  }
+  return out;
+}
+const darkSafe = (cy, x, y) => cy.safe.some(b => (DARK_BULBS[b].x - x) ** 2 + (DARK_BULBS[b].y - y) ** 2 < cy.rad * cy.rad);
 const CHUG_GOAL = 45, NHAT = 15, NCOL = 12;
 const look = (v, max, d) => (Number.isInteger(v) && v >= 0 && v < max ? v : d);
 const tractorX = t => -90 + 11 * t + 0.17 * t * t;
@@ -91,6 +106,7 @@ function spawns(g, n) {
     /* laser: just behind each beam's sweep (beams start at angles 0 and PI and turn towards +angle),
        alternating sides and spaced outwards, so nobody spawns on a beam and each has ~2s before one arrives */
     else if (g === "laser") { const la = (i % 2 ? Math.PI : 0) - 0.5, r = 150 + Math.floor(i / 2) * 60; out.push({ x: Math.round(480 + Math.cos(la) * r), y: Math.round(330 + Math.sin(la) * r) }); }
+    else if (g === "dark") out.push({ x: Math.round(200 + i * (560 / Math.max(1, n - 1))), y: 325 });
     else if (g === "sort") out.push({ x: Math.round(150 + i * ((660) / Math.max(1, n - 1 || 1))), y: 525 });
     else out.push({ x: Math.round(480 + Math.cos(a) * 280), y: Math.round(322 + Math.sin(a) * 150) });
   }
@@ -204,7 +220,7 @@ function startMini(room) {
 }
 
 /* ---------- bots (see bots.js) ---------- */
-const { botInit, botTick } = require("./bots")({ killPlayer, broadcast, checkEnd, declareWin, now, rnd, mulberry, CHUG_GOAL });
+const { botInit, botTick } = require("./bots")({ killPlayer, broadcast, checkEnd, declareWin, now, rnd, mulberry, CHUG_GOAL, GAMES, genDark, darkSafe, DARK_BULBS });
 function killPlayer(room, p, cause, silent) {
   const mini = room.mini;
   if (!p.alive && !silent) return;
@@ -412,7 +428,7 @@ function onMessage(ws, raw) {
     p.lastTap = now(); p.chug++;
     if (p.chug >= CHUG_GOAL) declareWin(room, p);
   } else if (m.t === "die" && playing && p.alive && now() >= mini.startAt - 300) {
-    const ok = { press: ["squish"], belt: ["shred"], laser: ["laser"] }[mini.g];
+    const ok = { press: ["squish"], belt: ["shred"], laser: ["laser"], dark: ["dark"] }[mini.g];
     if (ok && ok.includes(m.cause)) killPlayer(room, p, m.cause);
   } else if (m.t === "shoot" && playing && mini.g === "sniper" && p.id === mini.sniper && p.alive && now() >= mini.startAt && now() - mini.lastShot > 1000) {
     mini.lastShot = now();
@@ -424,6 +440,8 @@ function onMessage(ws, raw) {
     broadcast(room, { t: "ev", k: "escaped", id: p.id });
     checkEnd(room);
   } else if (m.t === "ev" && playing && p.alive && m.k === "shove" && mini.g === "belt") {
+    if (now() - p.lastShove > 500) { p.lastShove = now(); room.players.forEach(o => { if (o !== p) send(o, { t: "ev", k: "shove", id: p.id, x: Math.round(p.x), y: Math.round(p.y) }); }); }
+  } else if (m.t === "ev" && playing && p.alive && m.k === "shove" && mini.g === "dark") {
     if (now() - p.lastShove > 500) { p.lastShove = now(); room.players.forEach(o => { if (o !== p) send(o, { t: "ev", k: "shove", id: p.id, x: Math.round(p.x), y: Math.round(p.y) }); }); }
   } else if (m.t === "again" && p.id === room.hostId && room.phase === "final") {
     clearTimeout(room.nextTimer);
