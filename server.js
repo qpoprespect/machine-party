@@ -1,0 +1,379 @@
+"use strict";
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { WebSocketServer } = require("ws");
+
+const PORT = process.env.PORT || 3000;
+const PUBLIC = path.join(__dirname, "public");
+const MIN_PLAYERS = 2, MAX_PLAYERS = 8;
+const INTRO_MS = 5500, RESULTS_MS = 8000, TICK_MS = 66;
+
+const GAMES = {
+  press:  { title: "Press Panic",    dur: 40, rule: "The presses are warming up. Stay off the red tiles.", hint: "Move: WASD or arrows" },
+  belt:   { title: "Shredder Belt",  dur: 45, rule: "The belt only goes one way. Shove people. Stay out of the shredder.", hint: "Move: WASD or arrows   Shove: SPACE" },
+  laser:  { title: "Spin Cycle",     dur: 40, rule: "Something is spinning and it is not friendly. Jump it.", hint: "Move: WASD or arrows   Jump: SPACE" },
+  barrel: { title: "Hot Barrel",     dur: 75, rule: "Whoever holds the barrel when it pops is done. Touch someone to pass it.", hint: "Move: WASD or arrows" },
+  sniper: { title: "Sniper Alley",   dur: 45, rule: "One of you is the sniper up in the tower. Everyone else must reach the door under it. Hide behind the junk.", hint: "Runners: WASD   Sniper: mouse to look, click to shoot, right-click or Z to scope" },
+  mines:  { title: "Dead Ground",    dur: 55, rule: "A minefield. Your sonar pings every 2 seconds. A shredder tractor is coming. Lose your legs once, you crawl. Twice, you're done. Mines hurt everyone nearby.", hint: "Move: WASD or arrows   Keep moving east" },
+  chug:   { title: "Chug Off",       dur: 30, rule: "Mash SPACE to chug your beer. First to finish wins. Then everyone smashes their bottle over the winner's head. Winning is a mistake.", hint: "Mash SPACE (or tap ACT)" },
+  sort:   { title: "Sort-O-Matic",   dur: 28, rule: "Match the colours to the chutes. Lowest score gets recycled.", hint: "Chutes: A S D  (or J K L, or tap)" }
+};
+function mulberry(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function genMines(seed) {
+  const r = mulberry(seed), out = []; let tries = 0;
+  while (out.length < 46 && tries++ < 2000) {
+    const x = 330 + r() * 580, y = 140 + r() * 360;
+    if (out.every(m => (m.x - x) ** 2 + (m.y - y) ** 2 > 38 * 38)) out.push({ x, y, boom: false });
+  }
+  return out;
+}
+const CHUG_GOAL = 45;
+const tractorX = t => -90 + 11 * t + 0.17 * t * t;
+const ORDER_OVERRIDE = (process.env.MP_ORDER || "").split(",").filter(k => GAMES[k]);
+const rooms = new Map();
+
+/* ---------- helpers ---------- */
+const now = () => Date.now();
+const rnd = n => crypto.randomInt(n);
+function makeCode() {
+  const L = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  for (;;) { let c = ""; for (let i = 0; i < 4; i++) c += L[rnd(L.length)]; if (!rooms.has(c)) return c; }
+}
+function cleanName(s) { return String(s || "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 14) || "Worker"; }
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function send(p, msg) { if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
+function broadcast(room, msg) { const s = JSON.stringify(msg); room.players.forEach(p => { if (p.ws && p.ws.readyState === 1) p.ws.send(s); }); }
+const alive = room => room.players.filter(p => p.alive);
+
+function roomMsg(room) {
+  return {
+    t: "room", code: room.code, phase: room.phase, min: MIN_PLAYERS, max: MAX_PLAYERS,
+    players: room.players.map(p => ({ id: p.id, name: p.name, host: p.id === room.hostId, connected: p.connected, hat: p.hat, col: p.col, total: p.total }))
+  };
+}
+function pushRoom(room) { room.players.forEach(p => send(p, Object.assign(roomMsg(room), { me: p.id }))); }
+
+function spawns(g, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+    if (g === "chug") out.push({ x: Math.round(480 + (i - (n - 1) / 2) * 70), y: 330 });
+    else if (g === "mines") out.push({ x: 190 + (i % 2) * 54, y: Math.round(170 + (i / Math.max(1, n - 1)) * 320) });
+    else if (g === "sniper") out.push({ x: 48 + (i % 2) * 38, y: Math.round(236 + (i / Math.max(1, n - 1)) * 210) });
+    else if (g === "belt") out.push({ x: 560 + (i % 4) * 90, y: 170 + Math.floor(i / 4) * 160 + (i % 4) * 28 });
+    else if (g === "laser") out.push({ x: Math.round(480 + Math.cos(a) * 190), y: Math.round(322 + Math.sin(a) * 140) });
+    else if (g === "sort") out.push({ x: Math.round(150 + i * ((660) / Math.max(1, n - 1 || 1))), y: 525 });
+    else out.push({ x: Math.round(480 + Math.cos(a) * 280), y: Math.round(322 + Math.sin(a) * 150) });
+  }
+  return out;
+}
+
+/* ---------- game flow ---------- */
+function startMatch(room) {
+  room.players = room.players.filter(p => p.connected);
+  if (room.players.length < MIN_PLAYERS) return;
+  room.players.forEach((p, i) => { p.id = i; p.total = 0; });
+  if (!room.players.some(p => p.id === room.hostId)) room.hostId = 0;
+  room.order = ORDER_OVERRIDE.length ? ORDER_OVERRIDE : shuffle(Object.keys(GAMES));
+  room.idx = 0;
+  startMini(room);
+}
+
+function startMini(room) {
+  const g = room.order[room.idx], def = GAMES[g], n = room.players.length;
+  const sp = spawns(g, n), startAt = now() + INTRO_MS;
+  room.phase = "mini";
+  room.players.forEach((p, i) => { p.alive = p.connected; p.out = false; p.deathAt = null; p.s = 0; p.x = sp[i].x; p.y = sp[i].y; p.air = 0; p.face = 1; p.lastShove = 0; p.stage = 0; p.inv = 0; p.chug = 0; p.lastTap = 0; });
+  const mini = { g, seed: rnd(2147483647), startAt, dur: def.dur, over: false, endTimer: null, deaths: [], holder: null, fuseEnd: 0, fuseLen: 12000, graceUntil: 0, won: -1, sniper: -1, aim: { x: 480, y: 340 }, lastShot: 0 };
+  if (g === "mines") mini.mines = genMines(mini.seed);
+  if (g === "sniper") { const c = room.players.filter(p => p.alive); mini.sniper = c.length ? c[rnd(c.length)].id : 0; }
+  room.mini = mini;
+  mini.msg = {
+    t: "mini", g, title: def.title, rule: def.rule, hint: def.hint, seed: mini.seed, startAt, dur: def.dur,
+    idx: room.idx, total: room.order.length, spawns: sp, sniper: mini.sniper, now: now()
+  };
+  room.players.forEach(p => send(p, Object.assign({}, mini.msg, { now: now() })));
+  if (g === "barrel") {
+    const a = alive(room);
+    mini.holder = a[rnd(a.length)].id;
+    mini.fuseEnd = startAt + mini.fuseLen;
+  }
+  room.players.filter(p => !p.alive).forEach(p => killPlayer(room, p, "quit", true));
+  mini.timer = setTimeout(() => endMini(room), INTRO_MS + def.dur * 1000 + 600);
+  pushRoom(room);
+}
+
+function killPlayer(room, p, cause, silent) {
+  const mini = room.mini;
+  if (!p.alive && !silent) return;
+  p.alive = false; p.deathAt = now();
+  const ev = { t: "died", id: p.id, cause, x: p.x, y: p.y };
+  mini.deaths.push(ev);
+  if (!silent) broadcast(room, ev);
+  if (mini.g === "barrel" && mini.holder === p.id) pickHolder(room);
+  checkEnd(room);
+}
+function hurt(room, p, src) {
+  if (!p.alive || now() < p.inv) return;
+  p.stage++; p.inv = now() + (src === "mow" ? 1600 : 1200);
+  if (p.stage >= 2) killPlayer(room, p, src === "mow" ? "mow" : "mine");
+  else broadcast(room, { t: "ev", k: "maim", id: p.id, src, x: Math.round(p.x), y: Math.round(p.y) });
+}
+function declareWin(room, p) {
+  const mini = room.mini;
+  if (!mini || mini.won >= 0 || mini.over) return;
+  mini.won = p.id;
+  broadcast(room, { t: "ev", k: "chugwin", id: p.id });
+  mini.smashTimer = setTimeout(() => {
+    if (mini.over) return;
+    broadcast(room, { t: "ev", k: "smash", id: p.id });
+    killPlayer(room, p, "bottle");
+    if (!mini.endTimer) mini.endTimer = setTimeout(() => endMini(room), 2800);
+  }, 2800);
+}
+function checkEnd(room) {
+  const mini = room.mini;
+  if (!mini || mini.over || mini.endTimer || mini.g === "sort") return;
+  if (mini.g === "sniper") {
+    const sn = room.players[mini.sniper];
+    const left = room.players.filter(p => p.alive && !p.out && p.id !== mini.sniper).length;
+    if (left === 0 || !sn || !sn.alive) mini.endTimer = setTimeout(() => endMini(room), 1800);
+    return;
+  }
+  if (alive(room).length <= 1) mini.endTimer = setTimeout(() => endMini(room), 2400);
+}
+function pickHolder(room) {
+  const mini = room.mini, a = alive(room);
+  if (a.length < 2) { mini.holder = -1; return; }
+  mini.holder = a[rnd(a.length)].id;
+  mini.fuseLen = Math.max(4500, mini.fuseLen * 0.8);
+  mini.fuseEnd = Math.max(now(), mini.startAt) + mini.fuseLen + 1200;
+  mini.graceUntil = now() + 1500;
+}
+
+function endMini(room) {
+  const mini = room.mini;
+  if (!mini || mini.over) return;
+  mini.over = true;
+  clearTimeout(mini.timer); clearTimeout(mini.endTimer); clearTimeout(mini.smashTimer);
+  if (mini.g === "sort") {
+    const live = alive(room);
+    if (live.length) {
+      const min = Math.min.apply(null, live.map(p => p.s));
+      const max = Math.max.apply(null, live.map(p => p.s));
+      if (min !== max) live.filter(p => p.s === min).forEach(p => killPlayer(room, p, "recycled"));
+    }
+  }
+  if (mini.g === "sniper") {
+    const sn = room.players[mini.sniper];
+    if (sn && sn.alive) room.players.filter(p => p.alive && !p.out && p.id !== mini.sniper).forEach(p => killPlayer(room, p, "late"));
+  }
+  /* points = how many players you outlasted; deaths within 300ms count as simultaneous */
+  const dead = room.players.filter(p => !p.alive && p.deathAt).sort((a, b) => a.deathAt - b.deathAt);
+  const groups = []; let last = -1e12;
+  dead.forEach(p => { if (p.deathAt - last > 300) groups.push([]); groups[groups.length - 1].push(p); last = p.deathAt; });
+  let before = 0;
+  const gain = {};
+  groups.forEach(gr => { gr.forEach(p => { gain[p.id] = before; }); before += gr.length; });
+  room.players.forEach(p => { if (p.alive) gain[p.id] = dead.length; if (gain[p.id] == null) gain[p.id] = 0; p.total += gain[p.id]; });
+  const rows = room.players.map(p => ({ id: p.id, gain: gain[p.id], total: p.total, alive: p.alive }));
+  mini.results = { t: "results", g: mini.g, title: GAMES[mini.g].title, rows, idx: room.idx, total: room.order.length, nextIn: RESULTS_MS };
+  room.phase = "results";
+  broadcast(room, mini.results);
+  pushRoom(room);
+  room.nextTimer = setTimeout(() => {
+    room.idx++;
+    if (room.idx >= room.order.length) finishMatch(room); else startMini(room);
+  }, RESULTS_MS);
+}
+
+function finishMatch(room) {
+  room.phase = "final";
+  const rows = room.players.map(p => ({ id: p.id, name: p.name, total: p.total, hat: p.hat, col: p.col })).sort((a, b) => b.total - a.total);
+  room.finalMsg = { t: "final", rows };
+  broadcast(room, room.finalMsg);
+  pushRoom(room);
+}
+
+/* ---------- tick: snapshots and barrel logic ---------- */
+function tickRoom(room) {
+  if (room.phase !== "mini" || !room.mini) return;
+  const mini = room.mini, t = now();
+  if (mini.g === "barrel" && t >= mini.startAt && !mini.over) {
+    let h = room.players[mini.holder];
+    if (!h || !h.alive) { pickHolder(room); h = room.players[mini.holder]; }
+    if (h && h.alive) {
+      if (t >= mini.fuseEnd) {
+        killPlayer(room, h, "boom");
+      } else if (t >= mini.graceUntil) {
+        for (const o of room.players) {
+          if (o === h || !o.alive) continue;
+          const dx = o.x - h.x, dy = o.y - h.y;
+          if (dx * dx + dy * dy < 40 * 40) { mini.holder = o.id; mini.graceUntil = t + 900; break; }
+        }
+      }
+    }
+  }
+  if (mini.g === "chug" && t >= mini.startAt + 22000 && mini.won < 0 && !mini.over) {
+    const a = alive(room);
+    if (a.length) declareWin(room, a.slice().sort((x, y) => y.chug - x.chug)[0]);
+  }
+  if (mini.g === "mines" && t >= mini.startAt && !mini.over) {
+    const tt = (t - mini.startAt) / 1000, fx = tractorX(tt);
+    mini.mines.forEach((m, i) => {
+      if (m.boom) return;
+      const stepper = room.players.find(p => p.alive && (p.x - m.x) ** 2 + (p.y - m.y) ** 2 < 24 * 24);
+      if (!stepper) return;
+      m.boom = true;
+      broadcast(room, { t: "ev", k: "boom", i, x: Math.round(m.x), y: Math.round(m.y) });
+      room.players.forEach(p => { if (p.alive && (p.x - m.x) ** 2 + (p.y - m.y) ** 2 < 78 * 78) hurt(room, p, "mine"); });
+    });
+    room.players.forEach(p => { if (p.alive && p.x < fx) hurt(room, p, "mow"); });
+  }
+  const snap = { t: "snap", p: room.players.map(p => [p.id, Math.round(p.x), Math.round(p.y), p.air, p.face, p.s, p.out ? 2 : p.alive ? 1 : 0, p.stage | 0]), now: t };
+  if (mini.g === "barrel") snap.b = { h: mini.holder, fe: mini.fuseEnd };
+  if (mini.g === "chug") snap.b = { c: room.players.map(p => p.chug | 0), w: mini.won };
+  if (mini.g === "sniper") snap.b = { ax: Math.round(mini.aim.x), ay: Math.round(mini.aim.y) };
+  broadcast(room, snap);
+}
+
+/* ---------- connections ---------- */
+function attach(room, p, ws) {
+  if (p.ws && p.ws !== ws) { try { p.ws.close(); } catch (e) {} }
+  p.ws = ws; p.connected = true; clearTimeout(p.dropTimer);
+  ws.room = room; ws.player = p;
+  send(p, { t: "joined", code: room.code, token: p.token, me: p.id });
+  pushRoom(room);
+  if (room.phase === "mini" && room.mini) {
+    send(p, Object.assign({}, room.mini.msg, { now: now() }));
+    room.mini.deaths.forEach(ev => send(p, Object.assign({ replay: 1 }, ev)));
+  } else if (room.phase === "results" && room.mini && room.mini.results) send(p, room.mini.results);
+  else if (room.phase === "final" && room.finalMsg) send(p, room.finalMsg);
+}
+
+function removeFromLobby(room, p) {
+  const wasHost = p.id === room.hostId, host = room.players[room.hostId];
+  room.players = room.players.filter(x => x !== p);
+  room.players.forEach((x, i) => { x.id = i; });
+  if (!room.players.length) { rooms.delete(room.code); return; }
+  room.hostId = wasHost ? (room.players.find(x => x.connected) || room.players[0]).id : host.id;
+  pushRoom(room);
+}
+
+function onMessage(ws, raw) {
+  let m; try { m = JSON.parse(raw); } catch (e) { return; }
+  if (!m || typeof m.t !== "string") return;
+  const tmp = { ws };
+
+  if (m.t === "ping") return send(tmp, { t: "pong", c: m.c, s: now() });
+  if (m.t === "create") {
+    const code = makeCode();
+    const p = { id: 0, name: cleanName(m.name), token: crypto.randomBytes(12).toString("hex"), connected: true, hat: 0, col: 0, total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 };
+    const room = { code, players: [p], hostId: 0, phase: "lobby", born: now(), mini: null };
+    rooms.set(code, room); attach(room, p, ws); return;
+  }
+  if (m.t === "join") {
+    const room = rooms.get(String(m.code || "").toUpperCase().trim());
+    if (!room) return send(tmp, { t: "error", msg: "No room with that code. Check the letters." });
+    if (room.phase !== "lobby") return send(tmp, { t: "error", msg: "That match is already running." });
+    if (room.players.length >= MAX_PLAYERS) return send(tmp, { t: "error", msg: "That room is full (8 players)." });
+    const id = room.players.length;
+    const p = { id, name: cleanName(m.name), token: crypto.randomBytes(12).toString("hex"), connected: true, hat: id % 9, col: id % 8, total: 0, alive: false, x: 0, y: 0, air: 0, face: 1, s: 0 };
+    room.players.push(p); attach(room, p, ws); return;
+  }
+  if (m.t === "rejoin") {
+    const room = rooms.get(String(m.code || "").toUpperCase());
+    const p = room && room.players.find(x => x.token === m.token);
+    if (!p) return send(tmp, { t: "gone" });
+    attach(room, p, ws); return;
+  }
+
+  const room = ws.room, p = ws.player;
+  if (!room || !p) return;
+  const mini = room.mini, playing = room.phase === "mini" && mini && !mini.over;
+
+  if (m.t === "start" && p.id === room.hostId && room.phase === "lobby") {
+    if (room.players.filter(x => x.connected).length < MIN_PLAYERS) return send(p, { t: "error", msg: "You need at least 2 players." });
+    startMatch(room);
+  } else if (m.t === "pos" && playing && p.alive) {
+    const x = +m.x, y = +m.y;
+    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-40, Math.min(1000, x)); p.y = Math.max(0, Math.min(540, y)); }
+    p.air = m.a ? 1 : 0; p.face = m.f < 0 ? -1 : 1;
+    if (mini.g === "sniper" && p.id === mini.sniper && isFinite(+m.ax) && isFinite(+m.ay)) mini.aim = { x: Math.max(0, Math.min(960, +m.ax)), y: Math.max(0, Math.min(540, +m.ay)) };
+    if (mini.g === "sort" && isFinite(+m.s)) p.s = Math.max(-99, Math.min(999, Math.round(+m.s)));
+  } else if (m.t === "chug" && playing && mini.g === "chug" && p.alive && mini.won < 0 && now() >= mini.startAt && now() - p.lastTap >= 45) {
+    p.lastTap = now(); p.chug++;
+    if (p.chug >= CHUG_GOAL) declareWin(room, p);
+  } else if (m.t === "die" && playing && p.alive && now() >= mini.startAt - 300) {
+    const ok = { press: ["squish"], belt: ["shred"], laser: ["laser"] }[mini.g];
+    if (ok && ok.includes(m.cause)) killPlayer(room, p, m.cause);
+  } else if (m.t === "shoot" && playing && mini.g === "sniper" && p.id === mini.sniper && p.alive && now() >= mini.startAt && now() - mini.lastShot > 1000) {
+    mini.lastShot = now();
+    const ids = Array.isArray(m.ids) ? m.ids.slice(0, 8) : [];
+    broadcast(room, { t: "ev", k: "shot", x: Math.round(+m.x) || 0, y: Math.round(+m.y) || 0 });
+    ids.forEach(id => { const o = room.players[id | 0]; if (o && o.alive && !o.out && o.id !== mini.sniper) killPlayer(room, o, "shot"); });
+  } else if (m.t === "escape" && playing && mini.g === "sniper" && p.alive && !p.out && p.id !== mini.sniper && p.x > 860 && now() >= mini.startAt) {
+    p.out = true;
+    broadcast(room, { t: "ev", k: "escaped", id: p.id });
+    checkEnd(room);
+  } else if (m.t === "ev" && playing && p.alive && m.k === "shove" && mini.g === "belt") {
+    if (now() - p.lastShove > 500) { p.lastShove = now(); room.players.forEach(o => { if (o !== p) send(o, { t: "ev", k: "shove", id: p.id, x: Math.round(p.x), y: Math.round(p.y) }); }); }
+  } else if (m.t === "again" && p.id === room.hostId && room.phase === "final") {
+    clearTimeout(room.nextTimer);
+    room.players = room.players.filter(x => x.connected);
+    room.players.forEach((x, i) => { x.id = i; x.total = 0; });
+    room.hostId = room.players.some(x => x.id === room.hostId) ? room.hostId : 0;
+    room.phase = "lobby"; room.mini = null; pushRoom(room);
+  } else if (m.t === "leave") {
+    ws.room = null; ws.player = null; p.connected = false;
+    if (room.phase === "lobby") removeFromLobby(room, p);
+    else { if (playing && p.alive) killPlayer(room, p, "quit"); pushRoom(room); }
+  }
+}
+
+function onClose(ws) {
+  const room = ws.room, p = ws.player;
+  if (!room || !p || p.ws !== ws) return;
+  p.connected = false;
+  if (room.phase === "lobby") {
+    p.dropTimer = setTimeout(() => { if (!p.connected && rooms.has(room.code)) removeFromLobby(room, p); }, 30000);
+  } else if (room.phase === "mini" && room.mini && !room.mini.over && p.alive) {
+    killPlayer(room, p, "quit");
+  }
+  pushRoom(room);
+}
+
+/* ---------- http + websocket ---------- */
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
+const server = http.createServer((req, res) => {
+  const url = req.url.split("?")[0];
+  if (url === "/healthz") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("ok"); }
+  const file = path.normalize(path.join(PUBLIC, url === "/" ? "index.html" : url));
+  if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, buf) => {
+    if (err) { res.writeHead(404, { "content-type": "text/plain" }); return res.end("Not found"); }
+    res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream", "cache-control": "no-cache" });
+    res.end(buf);
+  });
+});
+const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 8 * 1024 });
+wss.on("connection", ws => {
+  ws.isAlive = true;
+  ws.on("pong", () => { ws.isAlive = true; });
+  ws.on("message", raw => onMessage(ws, raw.toString()));
+  ws.on("close", () => onClose(ws));
+  ws.on("error", () => {});
+});
+setInterval(() => { wss.clients.forEach(ws => { if (!ws.isAlive) return ws.terminate(); ws.isAlive = false; try { ws.ping(); } catch (e) {} }); }, 25000);
+setInterval(() => rooms.forEach(tickRoom), TICK_MS);
+setInterval(() => {
+  const t = now();
+  rooms.forEach((room, code) => {
+    if (room.players.some(p => p.connected)) room.last = t;
+    else if (t - (room.last || room.born) > 10 * 60 * 1000) { clearTimeout(room.nextTimer); if (room.mini) { clearTimeout(room.mini.timer); clearTimeout(room.mini.endTimer); } rooms.delete(code); }
+  });
+}, 60000);
+
+server.listen(PORT, () => console.log("Machine Party listening on " + PORT));

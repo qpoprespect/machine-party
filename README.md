@@ -1,1 +1,19 @@
-# machine-party
+# Machine Party
+
+Multiplayer 3D factory mini-games where survival is optional (2 to 8 players). Node + WebSockets + three.js (bundled in public/vendor), no build step.
+
+Eight games, shuffled each match: Press Panic, Shredder Belt, Spin Cycle, Hot Barrel, Sniper Alley, Dead Ground, Chug Off, Sort-O-Matic.
+Chug Off: mash SPACE to chug a beer; the winner gets a bottle smashed over their head by everyone else (and dies).
+Dead Ground: a minefield with a sonar ping every 2s and a shredder tractor creeping east. One hit (mine, blast next to you, or tractor) takes your legs and you crawl; two kills you.
+Sniper Alley: one player is a first-person sniper in a tower (mouse to look, click to shoot, right-click or Z to scope); everyone else runs the alley to the exit. Shot players spectate until the next game.
+Points = how many players you outlasted. Most points after the last game wins.
+
+## Run locally
+    npm install
+    npm start        # http://localhost:3000
+
+## Deploy on Render
+New > Web Service > pick the repo. Build `npm install`, start `npm start` (or use render.yaml). Render sets PORT.
+Rooms are kept in memory, so a restart ends running matches. Free plan sleeps when idle.
+
+Debug: `MP_ORDER=laser,press npm start` forces the game order.
