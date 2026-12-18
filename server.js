@@ -105,6 +105,78 @@ function startMatch(room) {
   startMini(room);
 }
 
+/* ---- anti-cheat for client-reported results (sniper shots, sort scores) ---- */
+const SN_BAND = { y0: 216, y1: 470 }, SN_EYE = [12.2, 4.75, (340 - 322) / 40];
+const SN_KINDS = [{ w: 54, h: 54, k: "crate" }, { w: 40, h: 40, k: "barrel" }, { w: 96, h: 30, k: "shelf" }, { w: 64, h: 44, k: "junk" }, { w: 50, h: 70, k: "stack" }, { w: 70, h: 34, k: "pallet" }];
+const SN_HH = { stack: 2.4, shelf: 1.7, pallet: 0.9, barrel: 1.3 };
+/* body points the client raycasts against: [height, sphere radius] */
+const SN_BODY = [[1.68, 0.4], [1.05, 0.55], [0.4, 0.45]];
+const SHOT_TOL = 40, POS_HIST_MS = 600;
+/* port of the obstacle generation in MODES.sniper (public/index.html); world boxes in metres */
+function genSniperObs(seed) {
+  const r = mulberry(seed), obs = []; let tries = 0;
+  while (obs.length < 17 && tries < 400) {
+    tries++;
+    const kd = SN_KINDS[Math.floor(r() * SN_KINDS.length)], x = 150 + r() * (700 - kd.w), y = SN_BAND.y0 + 30 + r() * (SN_BAND.y1 - SN_BAND.y0 - 60 - kd.h);
+    if (obs.some(o => x < o.x + o.w + 44 && x + kd.w > o.x - 44 && y < o.y + o.h + 44 && y + kd.h > o.y - 44)) continue;
+    obs.push({ x, y, w: kd.w, h: kd.h, k: kd.k, hh: SN_HH[kd.k] || 1.4 });
+  }
+  obs.forEach(o => { o.min = [(o.x - 480) / 40, 0, (o.y - 322) / 40]; o.max = [(o.x + o.w - 480) / 40, o.hh, (o.y + o.h - 322) / 40]; });
+  return obs;
+}
+/* slab test: does the segment a->b pass through the box before reaching b? */
+function segHitsBox(a, b, mn, mx) {
+  let t0 = 0, t1 = 1;
+  for (let i = 0; i < 3; i++) {
+    const d = b[i] - a[i];
+    if (Math.abs(d) < 1e-9) { if (a[i] < mn[i] || a[i] > mx[i]) return false; continue; }
+    let u = (mn[i] - a[i]) / d, v = (mx[i] - a[i]) / d;
+    if (u > v) { const w = u; u = v; v = w; }
+    if (u > t0) t0 = u;
+    if (v < t1) t1 = v;
+    if (t0 > t1) return false;
+  }
+  return t1 >= 0 && t0 < 0.999;
+}
+/* true if some part of a runner standing at (x, y) is visible from the tower eye */
+function runnerExposed(obs, x, y) {
+  const wx = (x - 480) / 40, wz = (y - 322) / 40;
+  return SN_BODY.some(([h, rad]) => [0, -0.6, 0.6].some(k => {
+    const pt = [wx, h, wz + k * rad];
+    return !obs.some(o => segHitsBox(SN_EYE, pt, o.min, o.max));
+  }));
+}
+function trackPos(p) {
+  const t = now();
+  if (!p.hist) p.hist = [];
+  p.hist.push({ t, x: p.x, y: p.y });
+  while (p.hist.length && t - p.hist[0].t > POS_HIST_MS) p.hist.shift();
+}
+/* a shot at target o, reported at (x, y), is accepted if some recent position of o is near the
+   reported point and exposed to the tower (allows for latency between the sniper's view and ours) */
+function shotPlausible(mini, o, x, y) {
+  if (!isFinite(x) || !isFinite(y)) return false;
+  if (!mini.obs) mini.obs = genSniperObs(mini.seed);
+  const t = now(), cand = [{ x: o.x, y: o.y }].concat((o.hist || []).filter(h => t - h.t <= POS_HIST_MS));
+  return cand.some(c => Math.hypot(c.x - x, c.y - y) <= SHOT_TOL && runnerExposed(mini.obs, c.x, c.y));
+}
+/* sort: an item can be sorted once it is inside the press zone (x <= 940); mirrors MODES.sort */
+function sortReachable(mini, tSec) {
+  if (!mini.sortT0) {
+    const t0s = []; let tt = 1.2, i = 0;
+    while (tt < mini.dur) { t0s.push(tt); tt += Math.max(0.5, 1.05 - i * 0.028); i++; }
+    mini.sortT0 = t0s;
+  }
+  const D = t => { t = Math.max(0, t); return 300 * t + 3 * t * t; };
+  return mini.sortT0.filter(t0 => t0 <= tSec && D(tSec) - D(t0) >= 40).length;
+}
+const SORT_SLACK = 2, SORT_STEP = 3;
+function sortScore(mini, p, s) {
+  const cap = sortReachable(mini, (now() - mini.startAt) / 1000 + 0.5) + SORT_SLACK;
+  const want = Math.max(-99, Math.min(cap, Math.round(s)));
+  return Math.max(p.s - SORT_STEP, Math.min(p.s + SORT_STEP, want));
+}
+
 function startMini(room) {
   const g = room.order[room.idx], def = GAMES[g], n = room.players.length;
   const sp = spawns(g, n), startAt = now() + INTRO_MS;
@@ -402,10 +474,10 @@ function onMessage(ws, raw) {
     if (b) { reindex(room, x => x !== b); pushRoom(room); }
   } else if (m.t === "pos" && playing && p.alive) {
     const x = +m.x, y = +m.y;
-    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-40, Math.min(1000, x)); p.y = Math.max(0, Math.min(540, y)); }
+    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-40, Math.min(1000, x)); p.y = Math.max(0, Math.min(540, y)); if (mini.g === "sniper") trackPos(p); }
     p.air = m.a ? 1 : 0; p.face = m.f < 0 ? -1 : 1;
     if (mini.g === "sniper" && p.id === mini.sniper && isFinite(+m.ax) && isFinite(+m.ay)) mini.aim = { x: Math.max(0, Math.min(960, +m.ax)), y: Math.max(0, Math.min(540, +m.ay)) };
-    if (mini.g === "sort" && isFinite(+m.s)) p.s = Math.max(-99, Math.min(999, Math.round(+m.s)));
+    if (mini.g === "sort" && isFinite(+m.s)) p.s = sortScore(mini, p, +m.s);
   } else if (m.t === "chug" && playing && mini.g === "chug" && p.alive && mini.won < 0 && now() >= mini.startAt && now() - p.lastTap >= 45) {
     p.lastTap = now(); p.chug++;
     if (p.chug >= CHUG_GOAL) declareWin(room, p);
@@ -414,9 +486,9 @@ function onMessage(ws, raw) {
     if (ok && ok.includes(m.cause)) killPlayer(room, p, m.cause);
   } else if (m.t === "shoot" && playing && mini.g === "sniper" && p.id === mini.sniper && p.alive && now() >= mini.startAt && now() - mini.lastShot > 1000) {
     mini.lastShot = now();
-    const ids = Array.isArray(m.ids) ? m.ids.slice(0, 8) : [];
+    const ids = Array.isArray(m.ids) ? m.ids.slice(0, 1) : [];
     broadcast(room, { t: "ev", k: "shot", x: Math.round(+m.x) || 0, y: Math.round(+m.y) || 0 });
-    ids.forEach(id => { const o = room.players[id | 0]; if (o && o.alive && !o.out && o.id !== mini.sniper) killPlayer(room, o, "shot"); });
+    ids.forEach(id => { const o = room.players[id | 0]; if (o && o.alive && !o.out && o.id !== mini.sniper && shotPlausible(mini, o, +m.x, +m.y)) killPlayer(room, o, "shot"); });
   } else if (m.t === "escape" && playing && mini.g === "sniper" && p.alive && !p.out && p.id !== mini.sniper && p.x > 860 && now() >= mini.startAt) {
     p.out = true;
     broadcast(room, { t: "ev", k: "escaped", id: p.id });
