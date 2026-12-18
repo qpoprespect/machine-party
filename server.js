@@ -70,6 +70,23 @@ function send(p, msg) { if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.string
 function broadcast(room, msg) { const s = JSON.stringify(msg); room.players.forEach(p => { if (p.ws && p.ws.readyState === 1) p.ws.send(s); }); }
 const alive = room => room.players.filter(p => p.alive);
 
+/* Keep only the players that pass `keep`, renumber ids 0..n-1, and keep the host
+   role on the same player object. If the host is gone (or was somehow a bot), it
+   passes to the first connected human, then to any human; -1 if there is none.
+   Pending lobby drop timers of removed players are cancelled. */
+function reindex(room, keep) {
+  const host = room.players.find(p => p.id === room.hostId && !p.bot);
+  if (keep) {
+    room.players.forEach(p => { if (!keep(p)) { clearTimeout(p.dropTimer); p.dropTimer = null; } });
+    room.players = room.players.filter(keep);
+  }
+  room.players.forEach((p, i) => { p.id = i; });
+  const next = host && room.players.includes(host) ? host
+    : room.players.find(p => !p.bot && p.connected) || room.players.find(p => !p.bot);
+  room.hostId = next ? next.id : -1;
+  return next;
+}
+
 function roomMsg(room) {
   return {
     t: "room", code: room.code, phase: room.phase, min: MIN_PLAYERS, max: MAX_PLAYERS,
@@ -86,7 +103,9 @@ function spawns(g, n) {
     else if (g === "mines") out.push({ x: 190 + (i % 2) * 54, y: Math.round(170 + (i / Math.max(1, n - 1)) * 320) });
     else if (g === "sniper") out.push({ x: 48 + (i % 2) * 38, y: Math.round(236 + (i / Math.max(1, n - 1)) * 210) });
     else if (g === "belt") out.push({ x: 560 + (i % 4) * 90, y: 170 + Math.floor(i / 4) * 160 + (i % 4) * 28 });
-    else if (g === "laser") out.push({ x: Math.round(480 + Math.cos(a) * 190), y: Math.round(322 + Math.sin(a) * 140) });
+    /* laser: just behind each beam's sweep (beams start at angles 0 and PI and turn towards +angle),
+       alternating sides and spaced outwards, so nobody spawns on a beam and each has ~2s before one arrives */
+    else if (g === "laser") { const la = (i % 2 ? Math.PI : 0) - 0.5, r = 150 + Math.floor(i / 2) * 60; out.push({ x: Math.round(480 + Math.cos(la) * r), y: Math.round(330 + Math.sin(la) * r) }); }
     else if (g === "dark") out.push({ x: Math.round(200 + i * (560 / Math.max(1, n - 1))), y: 325 });
     else if (g === "sort") out.push({ x: Math.round(150 + i * ((660) / Math.max(1, n - 1 || 1))), y: 525 });
     else out.push({ x: Math.round(480 + Math.cos(a) * 280), y: Math.round(322 + Math.sin(a) * 150) });
@@ -96,13 +115,84 @@ function spawns(g, n) {
 
 /* ---------- game flow ---------- */
 function startMatch(room) {
-  room.players = room.players.filter(p => p.connected);
-  if (room.players.length < MIN_PLAYERS) return;
-  room.players.forEach((p, i) => { p.id = i; p.total = 0; });
-  if (!room.players.some(p => p.id === room.hostId)) room.hostId = 0;
+  if (room.players.filter(p => p.connected).length < MIN_PLAYERS) return;
+  reindex(room, p => p.connected);
+  room.players.forEach(p => { p.total = 0; });
   room.order = ORDER_OVERRIDE.length ? ORDER_OVERRIDE : shuffle(Object.keys(GAMES));
   room.idx = 0;
   startMini(room);
+}
+
+/* ---- anti-cheat for client-reported results (sniper shots, sort scores) ---- */
+const SN_BAND = { y0: 216, y1: 470 }, SN_EYE = [12.2, 4.75, (340 - 322) / 40];
+const SN_KINDS = [{ w: 54, h: 54, k: "crate" }, { w: 40, h: 40, k: "barrel" }, { w: 96, h: 30, k: "shelf" }, { w: 64, h: 44, k: "junk" }, { w: 50, h: 70, k: "stack" }, { w: 70, h: 34, k: "pallet" }];
+const SN_HH = { stack: 2.4, shelf: 1.7, pallet: 0.9, barrel: 1.3 };
+/* body points the client raycasts against: [height, sphere radius] */
+const SN_BODY = [[1.68, 0.4], [1.05, 0.55], [0.4, 0.45]];
+const SHOT_TOL = 40, POS_HIST_MS = 600;
+/* port of the obstacle generation in MODES.sniper (public/index.html); world boxes in metres */
+function genSniperObs(seed) {
+  const r = mulberry(seed), obs = []; let tries = 0;
+  while (obs.length < 17 && tries < 400) {
+    tries++;
+    const kd = SN_KINDS[Math.floor(r() * SN_KINDS.length)], x = 150 + r() * (700 - kd.w), y = SN_BAND.y0 + 30 + r() * (SN_BAND.y1 - SN_BAND.y0 - 60 - kd.h);
+    if (obs.some(o => x < o.x + o.w + 44 && x + kd.w > o.x - 44 && y < o.y + o.h + 44 && y + kd.h > o.y - 44)) continue;
+    obs.push({ x, y, w: kd.w, h: kd.h, k: kd.k, hh: SN_HH[kd.k] || 1.4 });
+  }
+  obs.forEach(o => { o.min = [(o.x - 480) / 40, 0, (o.y - 322) / 40]; o.max = [(o.x + o.w - 480) / 40, o.hh, (o.y + o.h - 322) / 40]; });
+  return obs;
+}
+/* slab test: does the segment a->b pass through the box before reaching b? */
+function segHitsBox(a, b, mn, mx) {
+  let t0 = 0, t1 = 1;
+  for (let i = 0; i < 3; i++) {
+    const d = b[i] - a[i];
+    if (Math.abs(d) < 1e-9) { if (a[i] < mn[i] || a[i] > mx[i]) return false; continue; }
+    let u = (mn[i] - a[i]) / d, v = (mx[i] - a[i]) / d;
+    if (u > v) { const w = u; u = v; v = w; }
+    if (u > t0) t0 = u;
+    if (v < t1) t1 = v;
+    if (t0 > t1) return false;
+  }
+  return t1 >= 0 && t0 < 0.999;
+}
+/* true if some part of a runner standing at (x, y) is visible from the tower eye */
+function runnerExposed(obs, x, y) {
+  const wx = (x - 480) / 40, wz = (y - 322) / 40;
+  return SN_BODY.some(([h, rad]) => [0, -0.6, 0.6].some(k => {
+    const pt = [wx, h, wz + k * rad];
+    return !obs.some(o => segHitsBox(SN_EYE, pt, o.min, o.max));
+  }));
+}
+function trackPos(p) {
+  const t = now();
+  if (!p.hist) p.hist = [];
+  p.hist.push({ t, x: p.x, y: p.y });
+  while (p.hist.length && t - p.hist[0].t > POS_HIST_MS) p.hist.shift();
+}
+/* a shot at target o, reported at (x, y), is accepted if some recent position of o is near the
+   reported point and exposed to the tower (allows for latency between the sniper's view and ours) */
+function shotPlausible(mini, o, x, y) {
+  if (!isFinite(x) || !isFinite(y)) return false;
+  if (!mini.obs) mini.obs = genSniperObs(mini.seed);
+  const t = now(), cand = [{ x: o.x, y: o.y }].concat((o.hist || []).filter(h => t - h.t <= POS_HIST_MS));
+  return cand.some(c => Math.hypot(c.x - x, c.y - y) <= SHOT_TOL && runnerExposed(mini.obs, c.x, c.y));
+}
+/* sort: an item can be sorted once it is inside the press zone (x <= 940); mirrors MODES.sort */
+function sortReachable(mini, tSec) {
+  if (!mini.sortT0) {
+    const t0s = []; let tt = 1.2, i = 0;
+    while (tt < mini.dur) { t0s.push(tt); tt += Math.max(0.5, 1.05 - i * 0.028); i++; }
+    mini.sortT0 = t0s;
+  }
+  const D = t => { t = Math.max(0, t); return 300 * t + 3 * t * t; };
+  return mini.sortT0.filter(t0 => t0 <= tSec && D(tSec) - D(t0) >= 40).length;
+}
+const SORT_SLACK = 2, SORT_STEP = 3;
+function sortScore(mini, p, s) {
+  const cap = sortReachable(mini, (now() - mini.startAt) / 1000 + 0.5) + SORT_SLACK;
+  const want = Math.max(-99, Math.min(cap, Math.round(s)));
+  return Math.max(p.s - SORT_STEP, Math.min(p.s + SORT_STEP, want));
 }
 
 function startMini(room) {
@@ -129,102 +219,8 @@ function startMini(room) {
   pushRoom(room);
 }
 
-function botInit(def) {
-  return { dieAt: Math.random() < 0.65 ? 4 + Math.random() * (def.dur - 8) : Infinity, rate: 4.5 + Math.random() * 3.5, acc: 0, sRate: 0.45 + Math.random() * 0.4,
-    sloppy: Math.random() < 0.3, tx: 0, ty: 0, retarget: 0, pause: 0, nextShot: 0, ty2: 120 + Math.random() * 300 };
-}
-function botGo(p, tx, ty, sp, dt) {
-  const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
-  if (d < 2) return;
-  const st = Math.min(d, sp * dt);
-  p.x += dx / d * st; p.y += dy / d * st;
-  if (Math.abs(dx) > 1) p.face = dx < 0 ? -1 : 1;
-}
-const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
-function botTick(room, dt) {
-  const mini = room.mini, t = now();
-  if (t < mini.startAt || mini.over) return;
-  const el = (t - mini.startAt) / 1000;
-  for (const p of room.players) {
-    if (!p.bot || !p.alive || p.out) continue;
-    const a = p.ai;
-    if (mini.g === "press" || mini.g === "belt" || mini.g === "laser") {
-      if (t >= a.retarget) { a.retarget = t + 1200 + Math.random() * 1500; a.tx = 300 + Math.random() * 360; a.ty = 200 + Math.random() * 250; }
-      botGo(p, a.tx, a.ty, 110, dt);
-      if (el >= a.dieAt) killPlayer(room, p, { press: "squish", belt: "shred", laser: "laser" }[mini.g]);
-    } else if (mini.g === "barrel") {
-      const others = room.players.filter(o => o !== p && o.alive);
-      if (!others.length) continue;
-      const h = room.players[mini.holder];
-      let tx, ty;
-      if (h === p) {
-        const n = others.reduce((b, o) => ((o.x - p.x) ** 2 + (o.y - p.y) ** 2 < (b.x - p.x) ** 2 + (b.y - p.y) ** 2 ? o : b));
-        tx = n.x; ty = n.y;
-      } else if (h && h.alive) {
-        const dx = p.x - h.x, dy = p.y - h.y, d = Math.hypot(dx, dy) || 1;
-        tx = p.x + dx / d * 80 + (Math.random() - 0.5) * 60; ty = p.y + dy / d * 80 + (Math.random() - 0.5) * 60;
-        if (tx < 240 || tx > 720) ty += (p.y < 322 ? 1 : -1) * 60;
-      } else { tx = p.x; ty = p.y; }
-      botGo(p, clampN(tx, 230, 730), clampN(ty, 190, 460), h === p ? 120 : 125, dt);
-    } else if (mini.g === "sniper") {
-      if (p.id === mini.sniper) {
-        if (t >= a.nextShot) {
-          a.nextShot = t + 1800 + Math.random() * 1800;
-          const tg = room.players.filter(o => o.alive && !o.out && o.id !== p.id);
-          if (tg.length) {
-            const o = tg[rnd(tg.length)];
-            mini.aim = { x: o.x, y: o.y }; mini.lastShot = t;
-            broadcast(room, { t: "ev", k: "shot", x: Math.round(o.x), y: Math.round(o.y) });
-            if (Math.random() < 0.5) killPlayer(room, o, "shot");
-          }
-        }
-      } else {
-        if (t >= a.retarget) { a.retarget = t + 700 + Math.random() * 1400; a.pause = Math.random() < 0.35; a.ty = clampN(p.y + (Math.random() - 0.5) * 120, 240, 440); }
-        if (!a.pause) botGo(p, 940, a.ty, 95, dt);
-        if (p.x > 860) { p.out = true; broadcast(room, { t: "ev", k: "escaped", id: p.id }); checkEnd(room); }
-      }
-    } else if (mini.g === "mines") {
-      let vx = 1, vy = (a.ty2 - p.y) / 200;
-      if (!a.sloppy) for (const m of mini.mines) {
-        if (m.boom) continue;
-        const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
-        if (d < 52 && m.x > p.x - 20) { vx += dx / (d || 1) * 1.5; vy += (dy === 0 ? 1 : dy / d) * 2.4; }
-      }
-      if (p.x > 900) vx = -0.2;
-      const n = Math.hypot(vx, vy) || 1, sp = p.stage ? 38 : 78;
-      p.x = clampN(p.x + vx / n * sp * dt, 40, 940); p.y = clampN(p.y + vy / n * sp * dt, 110, 520);
-      p.face = vx < 0 ? -1 : 1;
-    } else if (mini.g === "chug") {
-      if (mini.won >= 0) continue;
-      a.acc += a.rate * dt;
-      while (a.acc >= 1 && mini.won < 0) { a.acc--; p.chug++; if (p.chug >= CHUG_GOAL) declareWin(room, p); }
-    } else if (mini.g === "sort") {
-      p.s = Math.floor(el * a.sRate);
-    } else if (mini.g === "dark") {
-      const cyc = (mini.dark || (mini.dark = genDark(mini.seed, GAMES.dark.dur))).find(c => el < c.at + c.len);
-      if (!cyc) continue;
-      if (el >= cyc.warnAt) {
-        if (a.cyc !== cyc) {
-          a.cyc = cyc;
-          const pool = Math.random() < 0.2 ? DARK_BULBS.map((b, i) => i) : cyc.safe;
-          a.tb = pool.reduce((b, i) => ((DARK_BULBS[i].x - p.x) ** 2 + (DARK_BULBS[i].y - p.y) ** 2 < (DARK_BULBS[b].x - p.x) ** 2 + (DARK_BULBS[b].y - p.y) ** 2 ? i : b), pool[0]);
-          const ang = Math.random() * 6.283, rr = Math.random() * cyc.rad * 0.5;
-          a.tx = DARK_BULBS[a.tb].x + Math.cos(ang) * rr; a.ty = DARK_BULBS[a.tb].y + Math.sin(ang) * rr;
-          a.spd = 125 + Math.random() * 45;
-        }
-        botGo(p, a.tx, a.ty, a.spd, dt);
-        if (t >= a.nextShot && Math.random() < 0.04) {
-          const v = room.players.find(o => o !== p && o.alive && !o.bot && (o.x - p.x) ** 2 + (o.y - p.y) ** 2 < 40 * 40);
-          if (v) { a.nextShot = t + 1500; broadcast(room, { t: "ev", k: "shove", id: p.id, x: Math.round(p.x), y: Math.round(p.y) }); }
-        }
-      } else {
-        if (t >= a.retarget) { a.retarget = t + 900 + Math.random() * 1200; const b = DARK_BULBS[rnd(DARK_BULBS.length)]; a.tx = b.x + (Math.random() - 0.5) * 80; a.ty = b.y + (Math.random() - 0.5) * 60; }
-        botGo(p, a.tx, a.ty, 95, dt);
-      }
-      if (el >= cyc.at && !darkSafe(cyc, p.x, p.y)) killPlayer(room, p, "dark");
-    }
-  }
-}
+/* ---------- bots (see bots.js) ---------- */
+const { botInit, botTick } = require("./bots")({ killPlayer, broadcast, checkEnd, declareWin, now, rnd, mulberry, CHUG_GOAL, GAMES, genDark, darkSafe, DARK_BULBS });
 function killPlayer(room, p, cause, silent) {
   const mini = room.mini;
   if (!p.alive && !silent) return;
@@ -375,11 +371,8 @@ function attach(room, p, ws) {
 }
 
 function removeFromLobby(room, p) {
-  const wasHost = p.id === room.hostId, host = room.players[room.hostId];
-  room.players = room.players.filter(x => x !== p);
-  room.players.forEach((x, i) => { x.id = i; });
-    if (!room.players.some(x => !x.bot)) { rooms.delete(room.code); return; }
-  room.hostId = wasHost ? (room.players.find(x => x.connected && !x.bot) || room.players.find(x => !x.bot)).id : host.id;
+  if (!room.players.includes(p)) return;
+  if (!reindex(room, x => x !== p)) { room.players.forEach(x => clearTimeout(x.dropTimer)); rooms.delete(room.code); return; }
   pushRoom(room);
 }
 
@@ -424,13 +417,13 @@ function onMessage(ws, raw) {
     addBot(room); pushRoom(room);
   } else if (m.t === "kickbot" && p.id === room.hostId && room.phase === "lobby") {
     const b = room.players.slice().reverse().find(x => x.bot);
-    if (b) { room.players = room.players.filter(x => x !== b); room.players.forEach((x, i) => { x.id = i; }); room.hostId = room.players.find(x => !x.bot).id; pushRoom(room); }
+    if (b) { reindex(room, x => x !== b); pushRoom(room); }
   } else if (m.t === "pos" && playing && p.alive) {
     const x = +m.x, y = +m.y;
-    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-40, Math.min(1000, x)); p.y = Math.max(0, Math.min(540, y)); }
+    if (isFinite(x) && isFinite(y)) { p.x = Math.max(-40, Math.min(1000, x)); p.y = Math.max(0, Math.min(540, y)); if (mini.g === "sniper") trackPos(p); }
     p.air = m.a ? 1 : 0; p.face = m.f < 0 ? -1 : 1;
     if (mini.g === "sniper" && p.id === mini.sniper && isFinite(+m.ax) && isFinite(+m.ay)) mini.aim = { x: Math.max(0, Math.min(960, +m.ax)), y: Math.max(0, Math.min(540, +m.ay)) };
-    if (mini.g === "sort" && isFinite(+m.s)) p.s = Math.max(-99, Math.min(999, Math.round(+m.s)));
+    if (mini.g === "sort" && isFinite(+m.s)) p.s = sortScore(mini, p, +m.s);
   } else if (m.t === "chug" && playing && mini.g === "chug" && p.alive && mini.won < 0 && now() >= mini.startAt && now() - p.lastTap >= 45) {
     p.lastTap = now(); p.chug++;
     if (p.chug >= CHUG_GOAL) declareWin(room, p);
@@ -439,9 +432,9 @@ function onMessage(ws, raw) {
     if (ok && ok.includes(m.cause)) killPlayer(room, p, m.cause);
   } else if (m.t === "shoot" && playing && mini.g === "sniper" && p.id === mini.sniper && p.alive && now() >= mini.startAt && now() - mini.lastShot > 1000) {
     mini.lastShot = now();
-    const ids = Array.isArray(m.ids) ? m.ids.slice(0, 8) : [];
+    const ids = Array.isArray(m.ids) ? m.ids.slice(0, 1) : [];
     broadcast(room, { t: "ev", k: "shot", x: Math.round(+m.x) || 0, y: Math.round(+m.y) || 0 });
-    ids.forEach(id => { const o = room.players[id | 0]; if (o && o.alive && !o.out && o.id !== mini.sniper) killPlayer(room, o, "shot"); });
+    ids.forEach(id => { const o = room.players[id | 0]; if (o && o.alive && !o.out && o.id !== mini.sniper && shotPlausible(mini, o, +m.x, +m.y)) killPlayer(room, o, "shot"); });
   } else if (m.t === "escape" && playing && mini.g === "sniper" && p.alive && !p.out && p.id !== mini.sniper && p.x > 860 && now() >= mini.startAt) {
     p.out = true;
     broadcast(room, { t: "ev", k: "escaped", id: p.id });
@@ -452,9 +445,8 @@ function onMessage(ws, raw) {
     if (now() - p.lastShove > 500) { p.lastShove = now(); room.players.forEach(o => { if (o !== p) send(o, { t: "ev", k: "shove", id: p.id, x: Math.round(p.x), y: Math.round(p.y) }); }); }
   } else if (m.t === "again" && p.id === room.hostId && room.phase === "final") {
     clearTimeout(room.nextTimer);
-    room.players = room.players.filter(x => x.connected);
-    room.players.forEach((x, i) => { x.id = i; x.total = 0; });
-    room.hostId = room.players.some(x => x.id === room.hostId) ? room.hostId : 0;
+    reindex(room, x => x.connected);
+    room.players.forEach(x => { x.total = 0; });
     room.phase = "lobby"; room.mini = null; pushRoom(room);
   } else if (m.t === "leave") {
     ws.room = null; ws.player = null; p.connected = false;
@@ -468,7 +460,11 @@ function onClose(ws) {
   if (!room || !p || p.ws !== ws) return;
   p.connected = false;
   if (room.phase === "lobby") {
-    p.dropTimer = setTimeout(() => { if (!p.connected && rooms.has(room.code)) removeFromLobby(room, p); }, 30000);
+    clearTimeout(p.dropTimer);
+    p.dropTimer = setTimeout(() => {
+      p.dropTimer = null;
+      if (!p.connected && room.phase === "lobby" && rooms.get(room.code) === room && room.players.includes(p)) removeFromLobby(room, p);
+    }, 30000);
   } else if (room.phase === "mini" && room.mini && !room.mini.over && p.alive) {
     killPlayer(room, p, "quit");
   }

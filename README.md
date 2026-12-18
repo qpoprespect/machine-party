@@ -14,6 +14,7 @@ Points = how many players you outlasted. Most points after the last game wins.
 ## Run locally
     npm install
     npm start        # http://localhost:3000
+    npm test         # headless smoke test (boots the server, plays a chug+sort match, ~80s)
 
 ## Deploy on Render
 New > Web Service > pick the repo. Build `npm install`, start `npm start` (or use render.yaml). Render sets PORT.
@@ -24,3 +25,29 @@ Debug: `MP_ORDER=laser,press npm start` forces the game order.
 Audio: all music and sound effects are generated live in the browser (WebAudio), so there is nothing to license. Eerie ambient music plays in the menu and lobby, driving horror music during games, plus tractor, explosions, footsteps and more. To use your own menu track instead, put it at `public/music/theme.mp3`. The Sound button (or M) mutes everything.
 
 Characters: `public/models/PSX_Janitor.glb` is the "PSX Night Shift" janitor model (its licence allows use in games but not redistributing the raw files as an asset pack, so keep this repo private if you can).
+
+## Client layout
+Plain ES modules served as-is (no build step). `public/index.html` holds only the markup, the three.js importmap and `<script type="module" src="/js/main.js">`.
+
+| File | What it holds |
+| --- | --- |
+| `public/css/style.css` | All styles |
+| `public/js/main.js` | Entry point: imports every module and mini-game, then boots (waits for the character model, renders the menu, connects) |
+| `public/js/constants.js` | Arena size `W`/`H`/`FL`, body colours, sort colours/keys, hat count |
+| `public/js/helpers.js` | `$`, `h()` DOM builder, `rng`, `clamp`, `pick` |
+| `public/js/sound.js` | WebAudio: `tone`/`noise`, procedural music (`musicMode`), tractor engine loop, `spatial`, the `SFX` table |
+| `public/js/state.js` | `st` (shared mutable values: `G`, `session`, `muted`), `S` (view state), save data, achievements and unlocks |
+| `public/js/net.js` | WebSocket connect/reconnect, `tx`, `toast`, server message handling |
+| `public/js/draw2d.js` | 2D canvas worker and hat drawing (HUD, avatars, hat icons) |
+| `public/js/menubg.js` | Live 3D waiting-room backdrop behind the menus |
+| `public/js/menu.js` | Menu views: home, Customize (with 3D preview), intake, lobby, final results |
+| `public/js/runtime.js` | Starting/leaving a mini-game, frame loop, keyboard/touch input (`keys`, `touch`), mute, death captions |
+| `public/js/gl.js` | 3D basics: renderer (`R3`), world coords `wx`/`wz`/`proj`, procedural textures, material and mesh helpers |
+| `public/js/workers3d.js` | 3D hats, the janitor model and fallback worker, `animWorker` |
+| `public/js/envs.js` | Arenas: back alley, minefield, chug room |
+| `public/js/game.js` | `makeGame`: the per-game object (players, snapshots, deaths, particles, movement, 3D draw) |
+| `public/js/hud.js` | Scoreboard, timer, briefing terminal intro, YOU marker, results overlay, vignette |
+| `public/js/modes.js` | `MODES` registry the mini-games add themselves to |
+| `public/js/games/<key>.js` | One mini-game each: `press`, `belt`, `laser`, `barrel`, `sniper`, `mines`, `chug`, `sort`, `dark` (Last Bulb) |
+
+An imported binding is read-only, so a value that several modules reassign lives on `st` in `state.js` (for example `st.G` is the running game). To add a mini-game, create `public/js/games/<key>.js` that sets `MODES.<key>`, and import it in `main.js`.
