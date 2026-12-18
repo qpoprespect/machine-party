@@ -877,20 +877,29 @@ function buildHat(k){
 function numTex(n){return tex("num"+n,48,32,function(c,w,h){c.clearRect(0,0,w,h);c.fillStyle="#e8e2cc";c.font="bold 26px Impact,sans-serif";c.textAlign="center";c.fillText(("00"+n).slice(-3),w/2,h-6)})}
 function buildWorker(col,hat,num){
   var root=new THREE.Group(),bob=new THREE.Group();root.add(bob);
-  var body=L(parseInt(BODY[col%BODY.length].slice(1),16)),dark=L(0x1c1814),skin=L(0xcdb08c),boot=L(0x0b0907);
+  var cc=parseInt(BODY[col%BODY.length].slice(1),16),cr=((cc>>16)&255)*.8,cg=((cc>>8)&255)*.8,cb=(cc&255)*.8;
+  var body=L((cr<<16)|(cg<<8)|cb),dark=L(0x24201c),skin=L(0xb89c82),boot=L(0x0b0907),shirt=L(0x1a1714),hair=L(0x15110e);
   var sh=new THREE.Mesh(new THREE.CircleGeometry(.5,10),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.3,depthWrite:false}));sh.rotation.x=-Math.PI/2;sh.position.y=.03;root.add(sh);
-  function leg(x){var lg=new THREE.Group();lg.position.set(x,.62,0);bx(.24,.32,.26,dark,0,-.16,0,lg);
-    var sn=new THREE.Group();sn.position.set(0,-.32,0);bx(.22,.3,.24,dark,0,-.14,0,sn);bx(.28,.2,.36,boot,0,-.25,.05,sn);lg.add(sn);bob.add(lg);return{lg:lg,sn:sn}}
-  var LL=leg(-.17),LR=leg(.17);
-  var stumps=new THREE.Group();bx(.24,.14,.26,L(0x6a1010),-.17,.56,0,stumps);bx(.24,.14,.26,L(0x6a1010),.17,.56,0,stumps);stumps.visible=false;bob.add(stumps);
-  bx(.74,.7,.44,body,0,.98,0,bob);bx(.76,.1,.46,L(0x201a14),0,.7,0,bob);
-  if(num){var np=new THREE.Mesh(new THREE.PlaneGeometry(.5,.34),new THREE.MeshBasicMaterial({map:numTex(num),transparent:true,alphaTest:.3,color:0xc8c0a8}));np.position.set(0,1.05,-.226);np.rotation.y=Math.PI;bob.add(np)}
-  var armL=new THREE.Group(),armR=new THREE.Group();armL.position.set(-.48,1.28,0);armR.position.set(.48,1.28,0);
-  bx(.2,.6,.22,body,0,-.3,0,armL);bx(.2,.16,.24,skin,0,-.66,0,armL);bx(.2,.6,.22,body,0,-.3,0,armR);bx(.2,.16,.24,skin,0,-.66,0,armR);bob.add(armL,armR);
-  var head=new THREE.Mesh(new THREE.SphereGeometry(.3,7,5),skin);head.position.y=1.62;head.scale.set(1,1.05,1);head.castShadow=true;bob.add(head);
-  bx(.5,.13,.2,L(0x16120e),0,1.64,.2,bob);bx(.09,.07,.04,B(0xe8e2cc),-.12,1.64,.31,bob);bx(.09,.07,.04,B(0xe8e2cc),.12,1.64,.31,bob);
-  bx(.44,.14,.3,L(0x2b2620),0,1.42,.12,bob);
-  var hd=buildHat(hat);hd.position.y=1.84;bob.add(hd);
+  function leg(x){var lg=new THREE.Group();lg.position.set(x,.62,0);bx(.21,.34,.24,dark,0,-.17,0,lg);
+    var sn=new THREE.Group();sn.position.set(0,-.32,0);bx(.19,.32,.22,dark,0,-.15,0,sn);bx(.26,.14,.1,L(0x3a342c),0,-.02,.11,sn);bx(.26,.24,.4,boot,0,-.26,.07,sn);bx(.27,.05,.42,L(0x2a2620),0,-.38,.07,sn);lg.add(sn);bob.add(lg);return{lg:lg,sn:sn}}
+  var LL=leg(-.16),LR=leg(.16);
+  var stumps=new THREE.Group();bx(.22,.14,.24,L(0x6a1010),-.16,.56,0,stumps);bx(.22,.14,.24,L(0x6a1010),.16,.56,0,stumps);stumps.visible=false;bob.add(stumps);
+  /* jacket over a dark shirt, belt, collar */
+  bx(.6,.74,.38,body,0,.99,0,bob);bx(.2,.7,.04,shirt,0,.99,.2,bob);bx(.64,.08,.42,L(0x15120f),0,.64,0,bob);bx(.12,.1,.05,L(0x8a8478),0,.64,.22,bob);
+  bx(.2,.1,.2,body,-.15,1.34,.12,bob).rotation.z=.4;bx(.2,.1,.2,body,.15,1.34,.12,bob).rotation.z=-.4;
+  bx(.16,.16,.05,body,-.2,.82,.2,bob);bx(.16,.16,.05,body,.2,.82,.2,bob);
+  if(num){var np=new THREE.Mesh(new THREE.PlaneGeometry(.34,.24),new THREE.MeshBasicMaterial({map:numTex(num),transparent:true,alphaTest:.3,color:0xb8b098}));np.position.set(0,1.05,-.196);np.rotation.y=Math.PI;bob.add(np)}
+  var armL=new THREE.Group(),armR=new THREE.Group();armL.position.set(-.4,1.3,0);armR.position.set(.4,1.3,0);
+  bx(.17,.64,.2,body,0,-.32,0,armL);bx(.15,.14,.18,skin,0,-.7,0,armL);bx(.17,.64,.2,body,0,-.32,0,armR);bx(.15,.14,.18,skin,0,-.7,0,armR);bob.add(armL,armR);
+  /* neck, chain, hunched head with a shadowed face */
+  cyl(.1,.12,.16,6,skin,0,1.42,.02,bob);
+  var ch=new THREE.Mesh(new THREE.TorusGeometry(.17,.018,4,10),L(0x9aa0a4));ch.rotation.x=Math.PI/2-.35;ch.position.set(0,1.36,.08);bob.add(ch);
+  var head=new THREE.Mesh(new THREE.SphereGeometry(.27,7,5),skin);head.position.set(0,1.62,.05);head.scale.set(.95,1.08,1);head.castShadow=true;head.rotation.x=.2;bob.add(head);
+  bx(.44,.2,.26,hair,0,1.76,.0,bob);
+  bx(.46,.12,.2,L(0x0c0a08),0,1.64,.22,bob);
+  bx(.05,.05,.03,B(0xd8d2c0),-.1,1.64,.325,bob);bx(.05,.05,.03,B(0xd8d2c0),.1,1.64,.325,bob);
+  bx(.36,.15,.24,L(0x1b1612),0,1.47,.17,bob);bx(.14,.03,.03,L(0x0a0807),0,1.5,.3,bob);
+  var hd=buildHat(hat);hd.position.set(0,1.88,.05);hd.rotation.x=.12;bob.add(hd);
   outline(bob);
   return{root:root,bob:bob,legL:LL.lg,legR:LR.lg,shinL:LL.sn,shinR:LR.sn,stumps:stumps,armL:armL,armR:armR,head:head,shadow:sh,prop:hd.userData.prop||null};
 }
@@ -921,7 +930,7 @@ function animWorker(gm,p,w,z,dt){
     w.shinL.rotation.x=Math.max(0,-c)*1.15*A;w.shinR.rotation.x=Math.max(0,c)*1.15*A;
     var bs=Math.sin(gm.anim*2.2+p.id)*.05*(1-A);
     w.armL.rotation.x=-s*1.1+bs;w.armR.rotation.x=s*1.1-bs;w.armL.rotation.z=.07+A*.1;w.armR.rotation.z=-.07-A*.1;
-    w.bob.rotation.x+=(.13*A-w.bob.rotation.x)*k;
+    w.bob.rotation.x+=(.13*A+.1*(1-A)-w.bob.rotation.x)*k;
     w.bob.rotation.y=-Math.sin(ph)*.16*A;w.bob.rotation.z=Math.sin(ph)*.05*A;
     w.bob.position.y=Math.abs(c)*.1*A;
     w.bob.scale.y=1+Math.sin(gm.anim*2.2+p.id)*.014*(1-A)+(Math.abs(c)<.2?-.03*A:0);
