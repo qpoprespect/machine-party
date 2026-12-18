@@ -15,7 +15,7 @@ const GO_MS = 6200, BRIEF_MAX = 60000, NOT_YET = 1e15;
 
 const GAMES = {
   press:  { title: "Press Panic",    dur: 40, rule: "The presses are warming up. Stay off the red tiles.", hint: "Move: WASD or arrows" },
-  belt:   { title: "Shredder Belt",  dur: 45, rule: "The belt only goes one way. Shove people. Stay out of the shredder.", hint: "Move: WASD or arrows   Shove: SPACE" },
+  belt:   { title: "Shredder Belt",  dur: 45, rule: "A small conveyor over a pit of saws. The belt drags you into the shredder and crates ride in from the other end, right across the whole belt. Step off the side and you fall in the saws. Shove people.", hint: "Move: WASD or arrows   Shove: SPACE" },
   laser:  { title: "Spin Cycle",     dur: 40, rule: "Run around freely. Then lasers grow out of the middle one by one and start to spin. Jump them. They keep spinning faster and faster.", hint: "Move: WASD or arrows   Jump: SPACE" },
   barrel: { title: "Hot Barrel",     dur: 75, rule: "Whoever holds the barrel when it pops is done. Touch someone to pass it.", hint: "Move: WASD or arrows" },
   sniper: { title: "Sniper Trench",   dur: 95, rule: "A prison break. Everyone runs up a long trench full of cover towards the gate. One of you is the sniper in the tower above the woods. Hide behind the cover, then run.", hint: "Runners: WASD   Sniper: mouse to look, click to shoot, right-click or Z to scope" },
@@ -128,7 +128,7 @@ function spawns(g, n) {
     else if (g === "mines") out.push({ x: 190 + (i % 2) * 54, y: Math.round(170 + (i / Math.max(1, n - 1)) * 320) });
     else if (g === "shower") out.push({ x: Math.round(480 + (i - (n - 1) / 2) * 90), y: 430 });
     else if (g === "sniper") out.push({ x: SN0 + 24 + (i % 2) * 38, y: Math.round(236 + (i / Math.max(1, n - 1)) * 210) });
-    else if (g === "belt") out.push({ x: 560 + (i % 4) * 90, y: 170 + Math.floor(i / 4) * 160 + (i % 4) * 28 });
+    else if (g === "belt") out.push({ x: 540 + (i % 2) * 50, y: 246 + i * 32 });
     else if (g === "laser") out.push({ x: Math.round(480 + Math.cos(a) * 190), y: Math.round(322 + Math.sin(a) * 140) });
     else if (g === "dark") out.push({ x: Math.round(200 + i * (560 / Math.max(1, n - 1))), y: 325 });
     else if (g === "sort") out.push({ x: Math.round(150 + i * ((660) / Math.max(1, n - 1 || 1))), y: 525 });
@@ -144,8 +144,6 @@ function startMatch(room) {
   room.players.forEach((p, i) => { p.id = i; p.total = 0; });
   if (!room.players.some(p => p.id === room.hostId)) room.hostId = 0;
   const picks = ORDER_OVERRIDE.length ? ORDER_OVERRIDE : shuffle(Object.keys(GAMES)).slice(0, NGAMES);
-  /* Sniper is in every match: swap it in if the shuffle left it out */
-  if (!ORDER_OVERRIDE.length && GAMES.sniper && !picks.includes("sniper")) picks[rnd(picks.length)] = "sniper";
   room.order = []; room.meta = [];
   picks.forEach((g, gi) => { for (let ri = 0; ri < ROUNDS; ri++) { room.order.push(g); room.meta.push({ gi, ri, games: picks.length, rounds: ROUNDS }); } });
   room.idx = 0;

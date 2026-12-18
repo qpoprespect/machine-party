@@ -1849,44 +1849,65 @@ MODES.press=function(gm){
 
 /* ---- Shredder Belt ---- */
 MODES.belt=function(gm){
-  function V(t){return Math.min(210,70+Math.max(0,t)*4)}
-  function D(t){t=Math.max(0,t);return t<=35?70*t+2*t*t:4900+210*(t-35)}
+  /* Shredder Pit: a small conveyor platform in the middle of a pit of saws. The belt drags you west into the shredder,
+     crates ride in from the east across the whole width, and stepping off either side drops you into the saws. */
+  var PX0=300,PX1=660,PY0=222,PY1=422;
+  function V(t){return Math.min(200,70+Math.max(0,t)*3.6)}
+  function D(t){t=Math.max(0,t);var k=(200-70)/3.6;return t<=k?70*t+1.8*t*t:70*k+1.8*k*k+200*(t-k)}
   var r=rng(gm.seed),crates=[],ct=1.5,i=0;
-  while(ct<gm.dur+1){var ln=r();crates.push({t0:ct,y:ln<.22?FL.y0-8:ln>.78?FL.y1-36:FL.y0+8+r()*(FL.y1-FL.y0-52),w:44,h:44}); /* some crates hug the edges so the outside lanes are not a free run */ct+=Math.max(.8,1.9-i*.03);i++}
-  function cx(c,t){return 990-(D(t)-D(c.t0))}
-  var sparkT=0,beltTex,drums=[],crateM=[];
+  while(ct<gm.dur+1){
+    var ln=r(),y1=ln<.2?PY0-4:ln>.8?PY1-40:PY0+(PY1-PY0-44)*r();
+    crates.push({t0:ct,y:y1,w:44,h:44});
+    if(i>6&&r()<.4){var y2=y1+44+62;if(y2>PY1-40)y2=y1-44-62;if(y2>=PY0-4&&y2<=PY1-40)crates.push({t0:ct,y:y2,w:44,h:44})}
+    ct+=Math.max(.85,1.7-i*.03);i++}
+  function cx(c,t){return PX1+50-(D(t)-D(c.t0))}
+  var sparkT=0,beltTex,drums=[],crateM=[],saws=[];
   return{
     env:function(t){return t<0?0:-V(t)},
     action:function(){var m=gm.mine,me=gm.self;if(m.shoveCd>0)return;m.shoveCd=.9;tx({t:"ev",k:"shove"});gm.ring(me.x,me.y);SFX.shove()},
+    camera:function(cam,t){var sk=gm.shake*.035;if(cam.fov!==38){cam.fov=38;cam.updateProjectionMatrix()}
+      cam.position.set((Math.random()-.5)*sk,15+(Math.random()-.5)*sk,8.2);cam.lookAt(0,0,.2);return true},
     build:function(scene){
-      beltTex=T_belt().clone();beltTex.needsUpdate=true;
-      var belt=new THREE.Mesh(new THREE.PlaneGeometry(24,10.1),new THREE.MeshBasicMaterial({map:beltTex}));belt.material.color.setScalar(.8);
-      belt.rotation.x=-Math.PI/2;belt.position.set(0,.04,0);scene.add(belt);
-      var hz=L(0xffffff,T_hazard(12,1));bx(24,.5,.4,hz,0,.25,-5.25,scene);bx(24,.5,.4,hz,0,.25,5.25,scene);
-      bx(2.6,.5,10.8,L(0x0e0b09),-11.7,.2,0,scene);
-      var glow=new THREE.Mesh(new THREE.PlaneGeometry(3.4,10),new THREE.MeshBasicMaterial({color:0xe0302a,transparent:true,opacity:.22,depthWrite:false}));glow.rotation.x=-Math.PI/2;glow.position.set(-9.6,.06,0);scene.add(glow);
-      for(var z=-4.4;z<=4.6;z+=1.1){
-        var d=new THREE.Group();cyl(.55,.55,1.7,10,L(0x6d7378),0,.9,0,d);
-        for(var a=0;a<8;a++){var th=bx(.32,1.5,.22,L(0x9aa0a6),Math.cos(a*.785)*.62,.9,Math.sin(a*.785)*.62,d);th.rotation.y=-a*.785}
-        d.position.set(-11.7,0,z);scene.add(d);drums.push(d)}
+      var W_=(PX1-PX0)/40,H_=(PY1-PY0)/40,cxw=wx((PX0+PX1)/2),czw=wz((PY0+PY1)/2);
+      /* the pit around the platform: black, red glow, spinning saws */
+      var pit=new THREE.Mesh(new THREE.PlaneGeometry(W_+3.4,H_+3.6),new THREE.MeshBasicMaterial({color:0x050404}));pit.rotation.x=-Math.PI/2;pit.position.set(cxw-.4,.03,czw);scene.add(pit);
+      var pg=new THREE.Mesh(new THREE.PlaneGeometry(W_+3.4,H_+3.6),new THREE.MeshBasicMaterial({color:0xe0302a,transparent:true,opacity:.16,depthWrite:false}));pg.rotation.x=-Math.PI/2;pg.position.set(cxw-.4,.035,czw);scene.add(pg);
+      [-1,1].forEach(function(sd){for(var k=0;k<6;k++){
+        var sw=new THREE.Group();cyl(.62,.62,.07,14,L(0x8a8f94),0,0,0,sw);
+        for(var a=0;a<12;a++){var tt=bx(.2,.06,.3,L(0xb8bdc2),Math.cos(a*.5236)*.68,0,Math.sin(a*.5236)*.68,sw);tt.rotation.y=-a*.5236}
+        cyl(.14,.14,.12,8,L(0x2a2723),0,.05,0,sw);
+        sw.position.set(cxw-W_/2+.6+k*(W_-1.2)/5,.12,czw+sd*(H_/2+.8));scene.add(sw);saws.push(sw)}});
+      var belt=new THREE.Mesh(new THREE.PlaneGeometry(W_,H_),new THREE.MeshBasicMaterial({map:beltTex=T_belt().clone()}));beltTex.repeat.set(6,1);beltTex.needsUpdate=true;belt.material.color.setScalar(.85);
+      belt.rotation.x=-Math.PI/2;belt.position.set(cxw,.12,czw);scene.add(belt);
+      var hz=L(0xffffff,T_hazard(6,1));bx(W_+.3,.3,.35,hz,cxw,.2,czw-H_/2-.12,scene);bx(W_+.3,.3,.35,hz,cxw,.2,czw+H_/2+.12,scene);
+      /* shredder at the west end */
+      bx(1.6,.9,H_+.8,L(0x0e0b09),wx(PX0)-.8,.45,czw,scene);
+      var glow=new THREE.Mesh(new THREE.PlaneGeometry(2.4,H_),new THREE.MeshBasicMaterial({color:0xe0302a,transparent:true,opacity:.3,depthWrite:false}));glow.rotation.x=-Math.PI/2;glow.position.set(wx(PX0)+.4,.16,czw);scene.add(glow);
+      for(var z=-H_/2+.35;z<=H_/2;z+=1.0){
+        var d=new THREE.Group();cyl(.5,.5,1.7,10,L(0x6d7378),0,.9,0,d);
+        for(var a2=0;a2<8;a2++){var th=bx(.3,1.5,.22,L(0x9aa0a6),Math.cos(a2*.785)*.58,.9,Math.sin(a2*.785)*.58,d);th.rotation.y=-a2*.785}
+        d.position.set(wx(PX0)-.4,0,czw+z);scene.add(d);drums.push(d)}
+      /* the feed tunnel crates ride out of */
+      bx(.5,2.6,H_+.8,L(0x1b1c1e),wx(PX1)+1.7,1.3,czw,scene);bx(2.2,.3,H_+.8,L(0x2a2b2d),wx(PX1)+.8,2.7,czw,scene);bx(2.2,.3,H_+.8,L(0x2a2b2d),wx(PX1)+.8,.15,czw,scene);
       var cm=L(0xffffff,T_wood());
       crates.forEach(function(){var m=new THREE.Mesh(new THREE.BoxGeometry(1.1,1.1,1.1),cm);m.visible=false;scene.add(m);crateM.push(m)});
     },
     update:function(dt,t){
       var m=gm.mine,me=gm.self;if(m.shoveCd>0)m.shoveCd-=dt;
       engineSet(gm.phase==="play",.07,1.8);
-      gm.move(dt,190,{x0:-30,y0:FL.y0,x1:FL.x1,y1:FL.y1});
-      crates.forEach(function(c){var x=cx(c,t);if(x<-60||x>1000)return;gm.collideRect(x,c.y,c.w,c.h,13)});
-      if(me.x<58)gm.die("shred");
+      gm.move(dt,190,{x0:PX0-30,y0:PY0-34,x1:PX1+30,y1:PY1+34});
+      crates.forEach(function(c){var x=cx(c,t);if(x<PX0-60||x>PX1+60)return;gm.collideRect(x,c.y,c.w,c.h,13)});
+      if(me.x<PX0+10||me.y<PY0-8||me.y>PY1+8)gm.die("shred");
     },
     tick:function(dt,t){
       sparkT+=dt;
-      if(sparkT>.07){sparkT=0;gm.parts.push({k:"spark",x:70,y:FL.y0+Math.random()*(FL.y1-FL.y0),z:20,vx:60+Math.random()*120,vy:(Math.random()-.5)*60,vz:100+Math.random()*140,life:.5,r:0,vr:0,c:0xffcf5a})}
+      if(sparkT>.07){sparkT=0;gm.parts.push({k:"spark",x:PX0+8,y:PY0+Math.random()*(PY1-PY0),z:20,vx:60+Math.random()*120,vy:(Math.random()-.5)*60,vz:100+Math.random()*140,life:.5,r:0,vr:0,c:0xffcf5a})}
     },
     render:function(t){
       beltTex.offset.x=(D(t)/60)%1;
-      drums.forEach(function(d,i){d.rotation.y=gm.anim*(i%2?5:-5)});
-      crates.forEach(function(c,i){var x=cx(c,t),m=crateM[i];if(x<-60||x>1000){m.visible=false;return}m.visible=true;m.position.set(wx(x+c.w/2),.56,wz(c.y+c.h/2))});
+      drums.forEach(function(d,k){d.rotation.y=gm.anim*(k%2?5:-5)});
+      saws.forEach(function(sw,k){sw.rotation.y=gm.anim*(k%2?14:-14)});
+      crates.forEach(function(c,k){var x=cx(c,t),m=crateM[k];if(x<PX0-14||x>PX1+44){m.visible=false;return}m.visible=true;m.position.set(wx(x+c.w/2),.68,wz(c.y+c.h/2))});
     }
   };
 };
@@ -2274,8 +2295,6 @@ MODES.mines=function(gm){
         if(q.dead){q.g.visible=false;return}
         if(q.revPing!==pingId&&gm.anim>=pingAt){var d=Math.hypot(m.x-pingX,m.y-pingY);if(d<=205&&(gm.anim-pingAt)*260>=d){q.rev=gm.anim;q.revPing=pingId}}
         var o=clamp(1-(gm.anim-q.rev)/1.7,0,1);if(dead)o=Math.max(o,.45);
-        if(q.revPing>=0)o=Math.max(o,.5); /* once the sonar has found a mine it stays marked */
-        else{var dn=Math.hypot(m.x-me.x,m.y-me.y);o=Math.max(o,.45*clamp(1-(dn-120)/120,0,1))} /* unfound mines show faintly when you get close */
         q.g.visible=o>.02;q.dm.opacity=o*.85;q.cm.opacity=o*(.6+.4*Math.sin(gm.anim*12+i));
       });
       var age=gm.anim-pingAt;
