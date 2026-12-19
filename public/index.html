@@ -2490,9 +2490,9 @@ MODES.sniper=function(gm){
     camera:function(cam,t){
       if(!isSn){ /* runners: the camera scrolls along with you down the long alley */
         var sk=gm.shake*.035,px=wx(gm.self.x),zc=wz(343);
-        if(cam.fov!==40){cam.fov=40;cam.updateProjectionMatrix()}
         if(gm.scene.userData.follow)gm.scene.userData.follow(px);
-        cam.position.set(px-5.2+(Math.random()-.5)*sk,16.5+(Math.random()-.5)*sk,zc);cam.lookAt(px+3.4,0,zc);return true}
+        if(cam.fov!==52||cam.far<170){cam.fov=52;cam.far=170;cam.updateProjectionMatrix()}
+        cam.position.set(px-4.6+(Math.random()-.5)*sk,7.6+(Math.random()-.5)*sk,zc);cam.lookAt(px+3.2,.3,zc);return true}
       if(cam.far<170){cam.far=170;cam.updateProjectionMatrix()}
       var tf=scoped?13:62;fov+=(tf-fov)*Math.min(1,gm.dtLast*10);
       if(Math.abs(cam.fov-fov)>.05){cam.fov=fov;cam.updateProjectionMatrix()}
@@ -2539,11 +2539,11 @@ MODES.sniper=function(gm){
       var wood=L(0xffffff,T_wood()),metal=L(0xffffff,T_metal()),hz=L(0xffffff,T_hazard(24,1));
       /* exit door at the foot of the tower */
       var dx=wx(936)+.05,dz=wz((DOOR.y0+DOOR.y1)/2),dh=(DOOR.y1-DOOR.y0)/40;
-      bx(.5,3.2,.5,L(0x2a2823),dx,1.6,wz(DOOR.y0-8),scene);bx(.5,3.2,.5,L(0x2a2823),dx,1.6,wz(DOOR.y1+8),scene);bx(.5,.5,dh+.9,L(0x2a2823),dx,3.3,dz,scene);
+      bx(.5,3.2,.5,L(0x2a2823),dx,1.6,wz(DOOR.y0-8),scene);bx(.5,3.2,.5,L(0x2a2823),dx,1.6,wz(DOOR.y1+8),scene);var lint=bx(.5,.5,dh+.9,L(0x2a2823),dx,3.3,dz,scene);if(isSn)lint.visible=false;
       var gl=new THREE.Mesh(new THREE.PlaneGeometry(dh+.3,3),new THREE.MeshBasicMaterial({color:0x3fb950,transparent:true,opacity:.5,side:THREE.DoubleSide}));gl.rotation.y=Math.PI/2;gl.position.set(dx+.1,1.5,dz);scene.add(gl);
       var pad=new THREE.Mesh(new THREE.PlaneGeometry(2.4,dh+.3),new THREE.MeshBasicMaterial({color:0x3fb950,transparent:true,opacity:.35,depthWrite:false}));pad.rotation.x=-Math.PI/2;pad.position.set(dx-1.2,.05,dz);scene.add(pad);
       var ex=tex("exit",64,24,function(c,w,h){c.fillStyle="#12331a";c.fillRect(0,0,w,h);c.fillStyle="#6dff8a";c.font="bold 20px Impact,sans-serif";c.textAlign="center";c.fillText("EXIT",w/2,h-5)});
-      var sign=new THREE.Mesh(new THREE.PlaneGeometry(2.2,.8),new THREE.MeshBasicMaterial({map:ex,side:THREE.DoubleSide}));sign.position.set(dx-.05,3.95,dz);sign.rotation.y=Math.PI/2;scene.add(sign);
+      var sign=new THREE.Mesh(new THREE.PlaneGeometry(2.2,.8),new THREE.MeshBasicMaterial({map:ex,side:THREE.DoubleSide}));sign.position.set(dx-.05,3.95,dz);sign.rotation.y=Math.PI/2;scene.add(sign);if(isSn)sign.visible=false;
       var dl=new THREE.PointLight(0x58ff7a,50,12,2);dl.position.set(dx-1.5,2.5,dz);scene.add(dl);
       /* the tower and sniper's nest */
       bx(1.2,3.4,5.8,metal,12.4,1.7,dz,scene);
