@@ -40,7 +40,7 @@ function shStall(p) { for (let i = 0; i < 4; i++) if (Math.abs(p.x - shCx(i)) < 
 const SN0 = -3000;
 /* Sniper Trench cover, generated from the seed exactly like the client does, so the server can tell who is really hidden */
 function genSnObs(seed) {
-  const r = mulberry(seed), obs = []; const kinds=[{w:100,h:44,k:"car",hh:1.5},{w:100,h:44,k:"car",hh:1.5},{w:100,h:44,k:"car",hh:1.5},{w:126,h:50,k:"van",hh:2.6},{w:126,h:50,k:"van",hh:2.6},{w:92,h:42,k:"wreck",hh:1.25},{w:92,h:42,k:"wreck",hh:1.25},{w:44,h:44,k:"tires",hh:1.1},{w:76,h:42,k:"dump",hh:2.0},{w:54,h:54,k:"crate",hh:2.4},{w:44,h:44,k:"barrel",hh:2.2},{w:64,h:44,k:"junk",hh:2.4}];
+  const r = mulberry(seed), obs = []; const kinds=[{w:54,h:54,k:"crate",hh:2.4},{w:54,h:54,k:"crate",hh:2.4},{w:96,h:34,k:"bags",hh:1.3},{w:96,h:34,k:"bags",hh:1.3},{w:96,h:34,k:"bags",hh:1.3},{w:60,h:46,k:"drums",hh:2.1},{w:60,h:46,k:"drums",hh:2.1},{w:60,h:46,k:"drums",hh:2.1},{w:50,h:60,k:"stack",hh:3.0},{w:92,h:40,k:"cart",hh:1.7},{w:92,h:40,k:"cart",hh:1.7},{w:80,h:36,k:"slab",hh:1.8},{w:80,h:40,k:"planks",hh:1.0},{w:64,h:44,k:"junk",hh:2.4}];
   const Y0 = 216, Y1 = 470, x0 = SN0 + 190, x1 = 850, N = 220, step = (x1 - x0) / N; let band = 1;
   for (let i = 0; i < N; i++) {
     for (let tr = 0; tr < 14; tr++) {
@@ -67,6 +67,8 @@ function snHidden(obs, px, py, th) {
   }
   return false;
 }
+function snAmmo(mini) { if (mini.reloadUntil && now() >= mini.reloadUntil) { mini.ammo = 5; mini.reloadUntil = 0; } return mini.reloadUntil ? 0 : mini.ammo; }
+function snHit(room, o) { if ((o.stage | 0) >= 1) killPlayer(room, o, "shot"); else { o.stage = 1; broadcast(room, { t: "ev", k: "maim", id: o.id, src: "shot", x: Math.round(o.x), y: Math.round(o.y) }); } }
 const snVisible = (obs, p) => (p.cr ? [1.0, 0.4] : [1.7, 1.05, 0.4]).some(th => !snHidden(obs, p.x, p.y, th)); /* Sniper Alley start line; keep in step with the client */
 const MLEN = 2900, MEXIT = 2620; /* keep in step with the client */
 function genMines(seed) {
@@ -171,7 +173,7 @@ function startMini(room) {
   room.phase = "mini";
   room.players.forEach((p, i) => { p.ready = !!p.bot || !p.connected; p.alive = p.connected; p.out = false; p.deathAt = null; p.s = 0; p.x = sp[i].x; p.y = sp[i].y; p.air = 0; p.cr = 0; p.face = 1; p.lastShove = 0; p.stage = 0; p.inv = 0; p.chug = 0; p.lastTap = 0; p.hold = false; if (p.bot) p.ai = botInit(def); });
   const meta = room.meta[room.idx], repeat = meta.ri > 0;
-  const mini = { brief: !repeat, briefAt: now(), g, seed: rnd(2147483647), startAt, dur: def.dur, over: false, endTimer: null, deaths: [], holder: null, fuseEnd: 0, fuseLen: 12000, graceUntil: 0, won: -1, sniper: -1, aim: { x: 480, y: 340 }, lastShot: 0 };
+  const mini = { brief: !repeat, briefAt: now(), g, seed: rnd(2147483647), startAt, dur: def.dur, over: false, endTimer: null, deaths: [], holder: null, fuseEnd: 0, fuseLen: 12000, graceUntil: 0, won: -1, sniper: -1, aim: { x: 480, y: 340 }, lastShot: 0, ammo: 5, reloadUntil: 0 };
   if (g === "roulette") { mini.rr = { holder: -1, chamber: rrLoad(), pos: 0, pending: null, nextAct: 0, deadline: 0, botAt: 0, started: false }; const c = room.players.filter(p => p.alive); mini.rr.holder = c.length ? c[rnd(c.length)].id : 0; }
   if (g === "yard") {
     const rr = mulberry(mini.seed); mini.yd = { items: [], proj: [], nid: 0, nextItem: 0, exp: {}, last: 0 };
@@ -265,7 +267,7 @@ function botTick(room, dt) {
             const o = tg[rnd(tg.length)];
             mini.aim = { x: o.x, y: o.y }; mini.lastShot = t;
             broadcast(room, { t: "ev", k: "shot", x: Math.round(o.x), y: Math.round(o.y) });
-            if (Math.random() < 0.12) killPlayer(room, o, "shot");
+            if (Math.random() < 0.12) snHit(room, o);
           }
         }
       } else {
@@ -697,11 +699,13 @@ function onMessage(ws, raw) {
   } else if (m.t === "die" && playing && p.alive && now() >= mini.startAt - 300) {
     const ok = { press: ["squish"], belt: ["shred"], laser: ["laser"], dark: ["dark"] }[mini.g];
     if (ok && ok.includes(m.cause)) killPlayer(room, p, m.cause);
-  } else if (m.t === "shoot" && playing && mini.g === "sniper" && p.id === mini.sniper && p.alive && now() >= mini.startAt && now() - mini.lastShot > 1000) {
-    mini.lastShot = now();
+  } else if (m.t === "shoot" && playing && mini.g === "sniper" && p.id === mini.sniper && p.alive && now() >= mini.startAt && now() - mini.lastShot > 1000 && snAmmo(mini) > 0) {
+    mini.lastShot = now(); mini.ammo--; if (mini.ammo <= 0) mini.reloadUntil = now() + 2800;
     const ids = Array.isArray(m.ids) ? m.ids.slice(0, 8) : [];
     broadcast(room, { t: "ev", k: "shot", x: Math.round(+m.x) || 0, y: Math.round(+m.y) || 0, h: Math.max(0, Math.min(8, +m.h || 0)) });
-    ids.forEach(id => { const o = room.players[id | 0]; if (o && o.alive && !o.out && o.id !== mini.sniper && snVisible(mini.obs, o)) killPlayer(room, o, "shot"); });
+    ids.forEach(id => { const o = room.players[id | 0]; if (o && o.alive && !o.out && o.id !== mini.sniper && snVisible(mini.obs, o)) snHit(room, o); });
+  } else if (m.t === "reload" && playing && mini.g === "sniper" && p.id === mini.sniper && mini.ammo < 5 && !mini.reloadUntil) {
+    mini.reloadUntil = now() + 2800; mini.ammo = 0;
   } else if (m.t === "rr" && playing && mini.g === "roulette" && p.alive && mini.rr.holder === p.id && !mini.rr.pending && now() >= mini.startAt && now() >= mini.rr.nextAct) {
     rrFire(room, p, (m.target | 0) >= 0 && (m.target | 0) < room.players.length ? m.target | 0 : p.id, now());
   } else if (m.t === "throw" && playing && mini.g === "yard" && p.alive && p.hold && now() >= mini.startAt && isFinite(+m.dx) && isFinite(+m.dy)) {
