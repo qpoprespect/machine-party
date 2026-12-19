@@ -40,14 +40,17 @@ function shStall(p) { for (let i = 0; i < 4; i++) if (Math.abs(p.x - shCx(i)) < 
 const SN0 = -3000;
 /* Sniper Trench cover, generated from the seed exactly like the client does, so the server can tell who is really hidden */
 function genSnObs(seed) {
-  const r = mulberry(seed), obs = [], kinds = [{ w: 54, h: 54, k: "crate" }, { w: 44, h: 44, k: "barrel" }, { w: 96, h: 34, k: "shelf" }, { w: 64, h: 44, k: "junk" }, { w: 50, h: 70, k: "stack" }, { w: 80, h: 36, k: "pallet" }];
-  const Y0 = 216, Y1 = 470; let tries = 0;
-  while (obs.length < 140 && tries < 6000) {
-    tries++;
-    const kd = kinds[Math.floor(r() * kinds.length)], x = SN0 + 190 + r() * (850 - (SN0 + 190) - kd.w), y = Y0 + 30 + r() * (Y1 - Y0 - 60 - kd.h);
-    let ok = true;
-    for (let i = 0; i < obs.length && ok; i++) { const o = obs[i]; if (x < o.x + o.w + 40 && x + kd.w > o.x - 40 && y < o.y + o.h + 40 && y + kd.h > o.y - 40) ok = false; }
-    if (ok) obs.push({ x, y, w: kd.w, h: kd.h, hh: kd.k === "stack" ? 3.0 : kd.k === "shelf" ? 2.5 : kd.k === "pallet" ? 2.2 : kd.k === "barrel" ? 2.2 : 2.4 });
+  const r = mulberry(seed), obs = []; const kinds=[{w:100,h:44,k:"car",hh:1.5},{w:100,h:44,k:"car",hh:1.5},{w:100,h:44,k:"car",hh:1.5},{w:126,h:50,k:"van",hh:2.6},{w:126,h:50,k:"van",hh:2.6},{w:92,h:42,k:"wreck",hh:1.25},{w:92,h:42,k:"wreck",hh:1.25},{w:44,h:44,k:"tires",hh:1.1},{w:76,h:42,k:"dump",hh:2.0},{w:54,h:54,k:"crate",hh:2.4},{w:44,h:44,k:"barrel",hh:2.2},{w:64,h:44,k:"junk",hh:2.4}];
+  const Y0 = 216, Y1 = 470, x0 = SN0 + 190, x1 = 850, N = 220, step = (x1 - x0) / N; let band = 1;
+  for (let i = 0; i < N; i++) {
+    for (let tr = 0; tr < 14; tr++) {
+      const kd = kinds[Math.floor(r() * kinds.length)];
+      band = (band + 1 + Math.floor(r() * 2)) % 3;
+      const x = Math.min(x1 - kd.w, x0 + (i + r()) * step), sp = (Y1 - Y0 - 12 - kd.h) / 3, y = Y0 + 6 + band * sp + r() * sp;
+      let ok = true;
+      for (let j = Math.max(0, obs.length - 14); j < obs.length && ok; j++) { const o = obs[j]; if (x < o.x + o.w + 40 && x + kd.w > o.x - 40 && y < o.y + o.h + 40 && y + kd.h > o.y - 40) ok = false; }
+      if (ok) { obs.push({ x, y, w: kd.w, h: kd.h, k: kd.k, hh: kd.hh }); break; }
+    }
   }
   return obs;
 }
@@ -64,7 +67,7 @@ function snHidden(obs, px, py, th) {
   }
   return false;
 }
-const snVisible = (obs, p) => [1.7, 1.05, 0.4].some(th => !snHidden(obs, p.x, p.y, th)); /* Sniper Alley start line; keep in step with the client */
+const snVisible = (obs, p) => (p.cr ? [1.0, 0.4] : [1.7, 1.05, 0.4]).some(th => !snHidden(obs, p.x, p.y, th)); /* Sniper Alley start line; keep in step with the client */
 const MLEN = 2900, MEXIT = 2620; /* keep in step with the client */
 function genMines(seed) {
   const r = mulberry(seed), out = []; let tries = 0;
@@ -166,7 +169,7 @@ function startMini(room) {
   const g = room.order[room.idx], def = GAMES[g], n = room.players.length;
   const sp = spawns(g, n), startAt = NOT_YET;
   room.phase = "mini";
-  room.players.forEach((p, i) => { p.ready = !!p.bot || !p.connected; p.alive = p.connected; p.out = false; p.deathAt = null; p.s = 0; p.x = sp[i].x; p.y = sp[i].y; p.air = 0; p.face = 1; p.lastShove = 0; p.stage = 0; p.inv = 0; p.chug = 0; p.lastTap = 0; p.hold = false; if (p.bot) p.ai = botInit(def); });
+  room.players.forEach((p, i) => { p.ready = !!p.bot || !p.connected; p.alive = p.connected; p.out = false; p.deathAt = null; p.s = 0; p.x = sp[i].x; p.y = sp[i].y; p.air = 0; p.cr = 0; p.face = 1; p.lastShove = 0; p.stage = 0; p.inv = 0; p.chug = 0; p.lastTap = 0; p.hold = false; if (p.bot) p.ai = botInit(def); });
   const meta = room.meta[room.idx], repeat = meta.ri > 0;
   const mini = { brief: !repeat, briefAt: now(), g, seed: rnd(2147483647), startAt, dur: def.dur, over: false, endTimer: null, deaths: [], holder: null, fuseEnd: 0, fuseLen: 12000, graceUntil: 0, won: -1, sniper: -1, aim: { x: 480, y: 340 }, lastShot: 0 };
   if (g === "roulette") { mini.rr = { holder: -1, chamber: rrLoad(), pos: 0, pending: null, nextAct: 0, deadline: 0, botAt: 0, started: false }; const c = room.players.filter(p => p.alive); mini.rr.holder = c.length ? c[rnd(c.length)].id : 0; }
@@ -606,7 +609,7 @@ function tickRoom(room) {
   if (mini.g === "yard" && t >= mini.startAt && !mini.over) ydTick(room, t);
   if (mini.g === "chair" && t >= mini.startAt && !mini.over) ecTick(room, t);
   if (room.players.some(p => p.bot)) botTick(room, TICK_MS / 1000);
-  const snap = { t: "snap", p: room.players.map(p => [p.id, Math.round(p.x), Math.round(p.y), p.air, p.face, p.s, p.out ? 2 : p.alive ? 1 : 0, p.stage | 0]), now: t };
+  const snap = { t: "snap", p: room.players.map(p => [p.id, Math.round(p.x), Math.round(p.y), p.air, p.face, p.s, p.out ? 2 : p.alive ? 1 : 0, p.stage | 0, p.cr ? 1 : 0]), now: t };
   if (mini.g === "barrel") snap.b = { h: mini.holder, fe: mini.fuseEnd };
   if (mini.g === "chug") snap.b = { c: room.players.map(p => p.chug | 0), w: mini.won };
   if (mini.g === "sniper") snap.b = { ax: Math.round(mini.aim.x), ay: Math.round(mini.aim.y) };
@@ -685,7 +688,7 @@ function onMessage(ws, raw) {
   } else if (m.t === "pos" && playing && p.alive) {
     const x = +m.x, y = +m.y, frozen = mini.g === "shower" && mini.sh && mini.sh.stage >= 1;
     if (isFinite(x) && isFinite(y) && !frozen) { p.x = Math.max(-4000, Math.min(3200, x)); p.y = Math.max(0, Math.min(540, y)); }
-    p.air = m.a ? 1 : 0; p.face = m.f < 0 ? -1 : 1;
+    p.cr = mini.g === "sniper" && m.c ? 1 : 0; p.air = m.a ? 1 : 0; p.face = m.f < 0 ? -1 : 1;
     if (mini.g === "sniper" && p.id === mini.sniper && isFinite(+m.ax) && isFinite(+m.ay)) mini.aim = { x: Math.max(-4000, Math.min(1100, +m.ax)), y: Math.max(0, Math.min(540, +m.ay)) };
     if (mini.g === "sort" && isFinite(+m.s)) p.s = Math.max(-99, Math.min(999, Math.round(+m.s)));
   } else if (m.t === "chug" && playing && mini.g === "chug" && p.alive && mini.won < 0 && now() >= mini.startAt && now() - p.lastTap >= 45) {

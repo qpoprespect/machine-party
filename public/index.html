@@ -1591,7 +1591,7 @@ function makeGame(m){
   gm.onSnap=function(s){
     s.p.forEach(function(r){
       var p=gm.P[r[0]];if(!p)return;if(r[7]>(p.stage|0))p.stage=r[7];if(r[0]===me)return;
-      p.tx=r[1];p.ty=r[2];p.air=r[3];p.face=r[4];p.score=r[5];
+      p.cr=r[8]|0;p.tx=r[1];p.ty=r[2];p.air=r[3];p.face=r[4];p.score=r[5];
       if(r[6]===2)p.out=true;
       else if(!r[6]&&p.alive&&!p.pendingDeath)p.alive=false;
     });
@@ -1703,7 +1703,7 @@ function makeGame(m){
       if(mvd>.5){p.walk+=dt*13;p.mv=true;p.ang=Math.atan2(p.x-ox,p.y-oy)}});
     if(gm.phase==="play"&&self.alive&&!self.out){
       gm.lastSend+=dt;
-      if(gm.lastSend>=0.066){gm.lastSend=0;tx({t:"pos",x:self.x,y:self.y,a:mine.jumpT>0?1:0,f:self.face,s:mine.sortScore,ax:gm.M.aim?gm.M.aim.x:0,ay:gm.M.aim?gm.M.aim.y:0})}
+      if(gm.lastSend>=0.066){gm.lastSend=0;tx({t:"pos",x:self.x,y:self.y,a:mine.jumpT>0?1:0,f:self.face,s:mine.sortScore,c:self.crouch?1:0,ax:gm.M.aim?gm.M.aim.x:0,ay:gm.M.aim?gm.M.aim.y:0})}
     }
     if(gm.M.tick)gm.M.tick(dt,t);
     gm.parts.forEach(function(q){
@@ -2454,13 +2454,14 @@ MODES.roulette=function(gm){
 MODES.sniper=function(gm){
   var SN0=SNX0; /* runners start far to the west: a very long trench (keep in step with the server) */
   var BAND={x0:SN0+24,x1:936,y0:216,y1:470},SNX=990,SNY=340,DOOR={x:906,y0:292,y1:388};
-  var r=rng(gm.seed),obs=[],tries=0,isSn=gm.self.id===gm.sniper;
-  var kinds=[{w:54,h:54,k:"crate"},{w:44,h:44,k:"barrel"},{w:96,h:34,k:"shelf"},{w:64,h:44,k:"junk"},{w:50,h:70,k:"stack"},{w:80,h:36,k:"pallet"}];
-  while(obs.length<140&&tries<6000){
-    tries++;var kd=kinds[Math.floor(r()*kinds.length)],x=SN0+190+r()*(850-(SN0+190)-kd.w),y=BAND.y0+30+r()*(BAND.y1-BAND.y0-60-kd.h),ok=true;
-    for(var i=0;i<obs.length&&ok;i++){var o=obs[i];if(x<o.x+o.w+40&&x+kd.w>o.x-40&&y<o.y+o.h+40&&y+kd.h>o.y-40)ok=false}
-    if(ok)obs.push({x:x,y:y,w:kd.w,h:kd.h,k:kd.k,hh:kd.k==="stack"?3.0:kd.k==="shelf"?2.5:kd.k==="pallet"?2.2:kd.k==="barrel"?2.2:2.4});
-  }
+  var r=rng(gm.seed),obs=[],isSn=gm.self.id===gm.sniper;
+  var kinds=[{w:100,h:44,k:"car",hh:1.5},{w:100,h:44,k:"car",hh:1.5},{w:100,h:44,k:"car",hh:1.5},{w:126,h:50,k:"van",hh:2.6},{w:126,h:50,k:"van",hh:2.6},{w:92,h:42,k:"wreck",hh:1.25},{w:92,h:42,k:"wreck",hh:1.25},{w:44,h:44,k:"tires",hh:1.1},{w:76,h:42,k:"dump",hh:2.0},{w:54,h:54,k:"crate",hh:2.4},{w:44,h:44,k:"barrel",hh:2.2},{w:64,h:44,k:"junk",hh:2.4}];
+  (function(){var Y0=216,Y1=470,x0=SN0+190,x1=850,N=220,step=(x1-x0)/N,band=1;
+    for(var i=0;i<N;i++){for(var tr=0;tr<14;tr++){
+      var kd=kinds[Math.floor(r()*kinds.length)];band=(band+1+Math.floor(r()*2))%3;
+      var x=Math.min(x1-kd.w,x0+(i+r())*step),sp=(Y1-Y0-12-kd.h)/3,y=Y0+6+band*sp+r()*sp,ok=true;
+      for(var j=Math.max(0,obs.length-14);j<obs.length&&ok;j++){var o=obs[j];if(x<o.x+o.w+40&&x+kd.w>o.x-40&&y<o.y+o.h+40&&y+kd.h>o.y-40)ok=false}
+      if(ok){obs.push({x:x,y:y,w:kd.w,h:kd.h,k:kd.k,hh:kd.hh});break}}}})();
   obs.forEach(function(o){o.box=new THREE.Box3(new THREE.Vector3(wx(o.x),0,wz(o.y)),new THREE.Vector3(wx(o.x+o.w),o.hh,wz(o.y+o.h)))});
   var EYE=new THREE.Vector3(12.2,4.75,wz(SNY)),MUZ=new THREE.Vector3(11.4,3.95,wz(SNY));
   var yaw=0,pitch=-.2,fov=62,scoped=false,lock=false,lockTried=false;
@@ -2475,7 +2476,7 @@ MODES.sniper=function(gm){
   document.addEventListener("pointerlockchange",function(){lock=document.pointerLockElement===cv});
   var M={
     rotView:!isSn,
-    role:isSn?"YOU ARE THE SNIPER":"YOU ARE A RUNNER. REACH THE GATE.",
+    role:isSn?"YOU ARE THE SNIPER":"YOU ARE A RUNNER. REACH THE GATE. HOLD C OR SHIFT TO CROUCH.",
     get aim(){return aim},
     obs:obs,
     place:function(p,w){
@@ -2520,7 +2521,7 @@ MODES.sniper=function(gm){
       var v=view(gm.anim),d=dirOf(v.y,v.p,tmp2).clone();ray.set(EYE,d);
       var best=null,bt=1e9,tgt=new THREE.Vector3();
       Object.keys(gm.P).forEach(function(k){var p=gm.P[k];if(p.id===gm.sniper||!p.alive||p.out)return;
-        [[1.68,.4],[1.05,.55],[.4,.45]].forEach(function(s){sph.set(new THREE.Vector3(wx(p.x),s[0],wz(p.y)),s[1]);
+        (p.cr?[[.95,.45],[.4,.45]]:[[1.68,.4],[1.05,.55],[.4,.45]]).forEach(function(s){sph.set(new THREE.Vector3(wx(p.x),s[0],wz(p.y)),s[1]);
           if(ray.intersectSphere(sph,tgt)){var t=EYE.distanceTo(tgt);if(t<bt){bt=t;best=p}}})});
       /* real impact: nearest of runner / cover / ground along the actual ray */
       var hitT=1e9;
@@ -2566,6 +2567,15 @@ MODES.sniper=function(gm){
       obs.forEach(function(o){
         var cx=wx(o.x+o.w/2),cz=wz(o.y+o.h/2),w=o.w/40,d=o.h/40;
         if(o.k==="crate"){bx(w,2.4,d,wood,cx,1.2,cz,scene);bx(w+.06,.12,d+.06,metal,cx,1.6,cz,scene)}
+        else if(o.k==="car"||o.k==="wreck"){
+          var lo=o.k==="wreck",cc=[0x7a2b22,0x2c4a6b,0x6b6a3a,0x4a4a4e,0x8a7a58][Math.abs(Math.floor(o.x))%5];
+          var bm=L(lo?0x3a3026:cc);bx(w,.7,d,bm,cx,.65,cz,scene);bx(w*.5,.6,d*.9,L(lo?0x2a241e:0x1d2630),cx-w*.05,1.2,cz,scene);if(!lo)bx(w*.52,.04,d*.92,L(0x6a7f90),cx-w*.05,1.52,cz,scene);
+          [[-.32,-.5],[.32,-.5],[-.32,.5],[.32,.5]].forEach(function(q){var wh=cyl(.38,.38,.28,10,L(0x111111),cx+q[0]*w,.38,cz+q[1]*d,scene);wh.rotation.x=Math.PI/2});
+          if(lo){bx(.04,.5,d*.5,L(0x5a2a14),cx+w*.2,1.0,cz,scene)}}
+        else if(o.k==="van"){var vc=[0xc9c3b0,0x3a5a4a,0x8a3a2a][Math.abs(Math.floor(o.x))%3];bx(w,1.9,d,L(vc),cx,1.35,cz,scene);bx(w*.26,1.0,d*.92,L(0x1d2630),cx+w*.34,1.7,cz,scene);bx(w*.7,.1,d*1.02,L(0x2a2823),cx-w*.1,2.35,cz,scene);
+          [[-.33,-.5],[.3,-.5],[-.33,.5],[.3,.5]].forEach(function(q){var wh=cyl(.4,.4,.3,10,L(0x111111),cx+q[0]*w,.4,cz+q[1]*d,scene);wh.rotation.x=Math.PI/2})}
+        else if(o.k==="tires"){for(var q=0;q<3;q++){var tw=cyl(.5,.5,.32,12,L(0x161616),cx,.2+q*.34,cz,scene)}}
+        else if(o.k==="dump"){bx(w,1.5,d,L(0x2f5a3c),cx,1.0,cz,scene);bx(w+.1,.12,d+.1,L(0x1d3a26),cx,1.8,cz,scene);bx(w*.3,.08,d*.8,L(0x5a5a5a),cx+w*.25,1.85,cz,scene)}
         else if(o.k==="barrel"){cyl(w/2,w/2,2.2,8,L(o.x%2>1?0xb23a1c:0x3a5a8a),cx,1.1,cz,scene);cyl(w/2+.02,w/2+.02,.12,8,L(0x17120e),cx,1.5,cz,scene);cyl(w/2+.02,w/2+.02,.12,8,L(0x17120e),cx,.6,cz,scene)}
         else if(o.k==="shelf"){bx(w,.1,d,metal,cx,2.45,cz,scene);bx(w,.1,d,metal,cx,1.3,cz,scene);bx(.1,2.5,d,metal,cx-w/2+.05,1.25,cz,scene);bx(.1,2.5,d,metal,cx+w/2-.05,1.25,cz,scene);bx(w*.9,2.1,d*.9,wood,cx,1.1,cz,scene)}
         else if(o.k==="junk"){bx(w,1.4,d,metal,cx,.7,cz,scene);bx(w*.8,1.1,d*.8,wood,cx+.1,1.95,cz,scene);bx(.35,.35,.35,L(0xb23a1c),cx-.5,2.6,cz+.2,scene)}
@@ -2586,12 +2596,13 @@ MODES.sniper=function(gm){
         var kz=!!(keys.z||keys.Shift);if(kz)scoped=true;else if(M._kz)scoped=false;M._kz=kz;if(scoped!==M._sc){M._sc=scoped;if(gm.phase==="play")SFX.scope(scoped)}
         me.x=SNX;me.y=SNY;recomputeAim(t);return;
       }
-      gm.move(dt,172,BAND);
+      gm.self.crouch=!!(keys.c||keys.Shift||touch.crouch);gm.move(dt,gm.self.crouch?82:172,BAND);
       obs.forEach(function(o){gm.collideRect(o.x,o.y,o.w,o.h,13)});
       if(!me.out&&me.x>=DOOR.x&&me.y>=DOOR.y0&&me.y<=DOOR.y1){me.out=true;tx({t:"escape"});SFX.ok()}
     },
     tick:function(dt,t){if(tracer>0)tracer-=dt;if(reload>0&&!isSn)reload-=dt;if(isSn&&gm.phase!=="play")recomputeAim(t)},
     render:function(t){
+      Object.keys(gm.P).forEach(function(k){var q=gm.P[k];if(q.mesh&&q.mesh.root&&q.id!==gm.sniper){var tg=(q===gm.self?gm.self.crouch:q.cr)?.62:1,sc=q.mesh.root.scale;sc.y+=(tg-sc.y)*.3}});
       var ax=isSn?aim.x:(gm.sb?gm.sb.ax:480),ay=isSn?aim.y:(gm.sb?gm.sb.ay:340);
       if(!isSn){aim.x+=(ax-aim.x)*.35;aim.y+=(ay-aim.y)*.35;ax=aim.x;ay=aim.y}
       var live=gm.phase==="play";
