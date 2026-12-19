@@ -2492,7 +2492,7 @@ MODES.sniper=function(gm){
         var sk=gm.shake*.035,px=wx(gm.self.x),zc=wz(343);
         if(gm.scene.userData.follow)gm.scene.userData.follow(px);
         if(cam.fov!==52||cam.far<170){cam.fov=52;cam.far=170;cam.updateProjectionMatrix()}
-        cam.position.set(px-4.6+(Math.random()-.5)*sk,7.6+(Math.random()-.5)*sk,zc);cam.lookAt(px+3.2,.3,zc);return true}
+        cam.position.set(px-4.0+(Math.random()-.5)*sk,5.0+(Math.random()-.5)*sk,zc+.35);cam.lookAt(px+5.5,.9,zc);return true}
       if(cam.far<170){cam.far=170;cam.updateProjectionMatrix()}
       var tf=scoped?13:62;fov+=(tf-fov)*Math.min(1,gm.dtLast*10);
       if(Math.abs(cam.fov-fov)>.05){cam.fov=fov;cam.updateProjectionMatrix()}
