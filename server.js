@@ -697,7 +697,7 @@ function onMessage(ws, raw) {
   } else if (m.t === "shoot" && playing && mini.g === "sniper" && p.id === mini.sniper && p.alive && now() >= mini.startAt && now() - mini.lastShot > 1000) {
     mini.lastShot = now();
     const ids = Array.isArray(m.ids) ? m.ids.slice(0, 8) : [];
-    broadcast(room, { t: "ev", k: "shot", x: Math.round(+m.x) || 0, y: Math.round(+m.y) || 0 });
+    broadcast(room, { t: "ev", k: "shot", x: Math.round(+m.x) || 0, y: Math.round(+m.y) || 0, h: Math.max(0, Math.min(8, +m.h || 0)) });
     ids.forEach(id => { const o = room.players[id | 0]; if (o && o.alive && !o.out && o.id !== mini.sniper && snVisible(mini.obs, o)) killPlayer(room, o, "shot"); });
   } else if (m.t === "rr" && playing && mini.g === "roulette" && p.alive && mini.rr.holder === p.id && !mini.rr.pending && now() >= mini.startAt && now() >= mini.rr.nextAct) {
     rrFire(room, p, (m.target | 0) >= 0 && (m.target | 0) < room.players.length ? m.target | 0 : p.id, now());
